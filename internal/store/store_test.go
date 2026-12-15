@@ -317,3 +317,108 @@ func TestSanitizeFilename(t *testing.T) {
 		}
 	}
 }
+
+func replace(t *testing.T, s *Store, id, name, content string, m Meta) Meta {
+	t.Helper()
+	st, err := s.Stage(name, strings.NewReader(content), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Replace(id, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestReplaceSameName(t *testing.T) {
+	s, c := newStore(t)
+	orig, _ := s.Add(Meta{Filename: "chart.png", Title: "Grafico", Note: "prima", Project: "p", Host: "h"}, strings.NewReader("v1"), 0)
+	s.MarkViewed(orig.ID)
+	c.t = c.t.Add(time.Hour)
+
+	up := replace(t, s, orig.ID, "chart.png", "version2", Meta{})
+	if up.ID != orig.ID || up.Rev() != 2 || !up.Updated() || !up.UpdatedAt.Equal(c.t) || !up.CreatedAt.Equal(orig.CreatedAt) {
+		t.Errorf("replaced meta = %+v", up)
+	}
+	if up.Title != "Grafico" || up.Note != "prima" || up.Size != 8 || up.ViewedAt != nil {
+		t.Errorf("title/note must stay, size update, viewed reset: %+v", up)
+	}
+	data, _ := os.ReadFile(s.Path(up))
+	if string(data) != "version2" {
+		t.Errorf("content = %q", data)
+	}
+	got, _ := s.Get(orig.ID)
+	if got.Rev() != 2 {
+		t.Errorf("meta on disk not updated: %+v", got)
+	}
+	if up = replace(t, s, orig.ID, "chart.png", "v3", Meta{Title: "Nuovo titolo", Note: "dopo"}); up.Rev() != 3 || up.Title != "Nuovo titolo" || up.Note != "dopo" {
+		t.Errorf("third version = %+v", up)
+	}
+	entries, _ := os.ReadDir(filepath.Join(s.Dir(), orig.ID))
+	if len(entries) != 2 {
+		t.Errorf("item dir holds %d entries, want file + meta.json", len(entries))
+	}
+}
+
+func TestReplaceOtherName(t *testing.T) {
+	s, _ := newStore(t)
+	orig := add(t, s, "chart.png", "png") // default title = file name
+	up := replace(t, s, orig.ID, "chart.svg", "<svg/>", Meta{})
+	if up.Filename != "chart.svg" || up.Title != "chart.svg" || up.Mime != "image/svg+xml" {
+		t.Errorf("meta = %+v", up)
+	}
+	if _, err := os.Stat(filepath.Join(s.Dir(), orig.ID, "chart.png")); !os.IsNotExist(err) {
+		t.Error("old file still there")
+	}
+}
+
+func TestReplaceMissing(t *testing.T) {
+	s, _ := newStore(t)
+	st, _ := s.Stage("a.txt", strings.NewReader("x"), 0)
+	if _, err := st.Replace("20990101-000000-0000", Meta{}); !errors.Is(err, ErrNotFound) {
+		t.Errorf("err = %v", err)
+	}
+	if tmp, _ := os.ReadDir(filepath.Join(s.Dir(), ".tmp")); len(tmp) != 0 {
+		t.Errorf("leftovers: %v", tmp)
+	}
+}
+
+func TestUpdateMovesToTopAndDelaysExpiry(t *testing.T) {
+	s, c := newStore(t)
+	start := c.t
+	old := add(t, s, "old.png", "o")
+	c.t = start.Add(time.Hour)
+	add(t, s, "other.png", "x")
+	c.t = start.Add(6 * 24 * time.Hour)
+	replace(t, s, old.ID, "old.png", "o2", Meta{})
+
+	items, _ := s.List()
+	if items[0].ID != old.ID {
+		t.Errorf("updated item is not first: %s", items[0].ID)
+	}
+	c.t = start.Add(8 * 24 * time.Hour)
+	removed, _ := s.Expire(7 * 24 * time.Hour)
+	if len(removed) != 1 || removed[0].Filename != "other.png" {
+		t.Errorf("expire removed %+v; the updated item must survive", removed)
+	}
+}
+
+func TestFindByName(t *testing.T) {
+	s, c := newStore(t)
+	add(t, s, "chart.png", "1") // project proj, host box
+	c.t = c.t.Add(time.Second)
+	second := add(t, s, "chart.png", "2")
+	s.Add(Meta{Filename: "chart.png", Project: "altro", Host: "box"}, strings.NewReader("3"), 0)
+
+	m, ok, err := s.FindByName("chart.png", "proj", "box")
+	if err != nil || !ok || m.ID != second.ID {
+		t.Errorf("FindByName = %s %v %v, want %s", m.ID, ok, err, second.ID)
+	}
+	if _, ok, _ := s.FindByName("chart.png", "proj", "altrohost"); ok {
+		t.Error("matched another host")
+	}
+	if _, ok, _ := s.FindByName("../x/chart.png", "proj", "box"); !ok {
+		t.Error("name must be sanitized like on push")
+	}
+}

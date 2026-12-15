@@ -33,7 +33,8 @@ const usage = `viewfinder: mostra nel browser i file che un agente vuole farti v
 
 Uso:
   viewfinder serve  [--addr 127.0.0.1:8790] [--keep 168h] [--data DIR] [--public-url URL] [--max-upload 1GiB]
-  viewfinder push   FILE [--title "..."] [--note "..."]      (FILE = - legge da stdin, con --name file.ext)
+  viewfinder push   FILE [--title "..."] [--note "..."] [--new | --update ID]
+                    stesso nome di file (e progetto) = aggiorna l'elemento; FILE = - legge da stdin (con --name)
   viewfinder ls     [-n 20]
   viewfinder status
   viewfinder prune  [-d N] [-n|--dry-run] [-y]
@@ -205,6 +206,8 @@ func (a *App) push(args []string) error {
 	title := fs.String("title", "", "titolo (default: nome del file)")
 	note := fs.String("note", "", "nota")
 	name := fs.String("name", "", "nome del file, obbligatorio con FILE = -")
+	update := fs.String("update", "", "aggiorna questo elemento (id o URL) invece di cercarlo per nome")
+	isNew := fs.Bool("new", false, "crea sempre un elemento nuovo, anche se ne esiste uno con lo stesso nome")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -214,6 +217,15 @@ func (a *App) push(args []string) error {
 		return errUsage
 	}
 	path := pos[0]
+	if *update != "" && *isNew {
+		return errors.New("--update e --new insieme non hanno senso")
+	}
+	target := ""
+	if *update != "" {
+		if target = itemID(*update); target == "" {
+			return fmt.Errorf("--update: %q non è un id né l'URL di un elemento", *update)
+		}
+	}
 
 	var src io.Reader
 	filename := *name
@@ -248,7 +260,7 @@ func (a *App) push(args []string) error {
 	host, _ := os.Hostname()
 
 	r := newRemote(a.serverURL())
-	item, err := r.Push(filename, src, pushFields{Title: *title, Note: *note, Project: project, Host: host})
+	item, err := r.Push(filename, src, pushFields{Title: *title, Note: *note, Project: project, Host: host, New: *isNew, Update: target})
 	if errors.Is(err, errOffline) {
 		return fmt.Errorf("nessun server su %s: avvialo con `viewfinder serve` (o `systemctl --user start viewfinder`)", a.serverURL())
 	}
@@ -256,7 +268,26 @@ func (a *App) push(args []string) error {
 		return err
 	}
 	fmt.Fprintln(a.Stdout, item.URL)
+	if item.Replaced {
+		how := "stesso nome di file"
+		if target != "" {
+			how = "--update"
+		}
+		fmt.Fprintf(a.Stderr, "aggiornato l'elemento esistente %s (%s): ora è alla v%d; usa --new per un elemento separato\n", item.ID, how, item.Rev())
+	}
 	return nil
+}
+
+// itemID extracts an item id from an id or from an item URL (.../i/<id>).
+func itemID(s string) string {
+	s = strings.TrimRight(strings.TrimSpace(s), "/")
+	if i := strings.LastIndex(s, "/i/"); i >= 0 {
+		s = s[i+3:]
+	}
+	if store.ValidID(s) {
+		return s
+	}
+	return ""
 }
 
 // --- ls ----------------------------------------------------------------------
@@ -285,7 +316,11 @@ func (a *App) ls(args []string) error {
 	tw := tabwriter.NewWriter(a.Stdout, 0, 0, 2, ' ', 0)
 	now := a.Now()
 	for _, it := range items {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", it.ID, format.Ago(it.CreatedAt, now), dash(it.Project), it.Title)
+		title := it.Title
+		if it.Updated() {
+			title += fmt.Sprintf("  (v%d)", it.Rev())
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", it.ID, format.Ago(it.Active(), now), dash(it.Project), title)
 	}
 	return tw.Flush()
 }
@@ -367,7 +402,7 @@ func (a *App) prune(args []string) error {
 		fmt.Fprintf(a.Stdout, "%s (%s):\n", summary, what)
 		tw := tabwriter.NewWriter(a.Stdout, 0, 0, 2, ' ', 0)
 		for _, m := range plan.Items {
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", m.ID, format.Clock(m.CreatedAt), format.Size(m.Size), m.Title)
+			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\n", m.ID, format.Clock(m.Active()), format.Size(m.Size), m.Title)
 		}
 		tw.Flush()
 		fmt.Fprintln(a.Stdout, "(prova a vuoto: nessun file toccato)")
@@ -432,8 +467,8 @@ func (a *App) status(args []string) error {
 
 	row("elementi", "%d, %s", stats.Count, format.Size(stats.Bytes))
 	if stats.Count > 0 {
-		row("più recente", "%s  %s  %s", format.Clock(stats.Newest.CreatedAt), stats.Newest.ID, stats.Newest.Title)
-		row("più vecchio", "%s  %s  %s", format.Clock(stats.Oldest.CreatedAt), stats.Oldest.ID, stats.Oldest.Title)
+		row("più recente", "%s  %s  %s", format.Clock(stats.Newest.Active()), stats.Newest.ID, stats.Newest.Title)
+		row("più vecchio", "%s  %s  %s", format.Clock(stats.Oldest.Active()), stats.Oldest.ID, stats.Oldest.Title)
 	}
 	if st != nil {
 		row("ritenzione", "%s", format.Duration(info.Keep))

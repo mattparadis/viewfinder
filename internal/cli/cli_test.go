@@ -42,3 +42,17 @@ func TestIsLocalURL(t *testing.T) {
 		}
 	}
 }
+
+func TestItemID(t *testing.T) {
+	for in, want := range map[string]string{
+		"20261215-143205-a3f9": "20261215-143205-a3f9",
+		"https://host.example.ts.net:8443/i/20261215-143205-a3f9": "20261215-143205-a3f9",
+		"http://127.0.0.1:8790/i/20261215-143205-a3f9/":           "20261215-143205-a3f9",
+		"chart.png":             "",
+		"https://host/i/../etc": "",
+	} {
+		if got := itemID(in); got != want {
+			t.Errorf("itemID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

@@ -23,13 +23,13 @@
   </header>
   <nav id="list"
        hx-get="/list"
-       hx-trigger="sse:added[!vf.following], sse:deleted, vf:refresh, every 60s"
+       hx-trigger="sse:added[!vf.following], sse:updated[!vf.following], sse:deleted, vf:refresh, every 60s"
        hx-vals="js:{sel: vf.current(), follow: vf.following ? 1 : 0}">
     {{template "list" .}}
   </nav>
 </aside>
 <main id="viewer">{{template "viewer" .}}</main>
-<div id="follower" hidden hx-get="/latest" hx-trigger="sse:added[vf.following], vf:jump" hx-target="#viewer"></div>
+<div id="follower" hidden hx-get="/latest" hx-trigger="sse:added[vf.following], sse:updated[vf.following], vf:jump" hx-target="#viewer"></div>
 </body>
 </html>
 {{end}}

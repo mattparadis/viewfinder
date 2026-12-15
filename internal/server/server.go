@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -59,6 +60,8 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 		"ago":       func(t time.Time) string { return format.Ago(t, time.Now()) },
 		"iso":       func(t time.Time) string { return t.Format(time.RFC3339) },
 		"kindLabel": kindLabel,
+		"raw":       func(m store.Meta) string { return fmt.Sprintf("/raw/%s?v=%d", m.ID, m.Rev()) },
+		"fresh":     func(m store.Meta) bool { return m.Updated() && time.Since(*m.UpdatedAt) < 10*time.Second },
 	}).ParseFS(web.FS, "templates/*.html")
 	if err != nil {
 		return nil, err
@@ -72,7 +75,7 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 	// Page.
 	s.mux.HandleFunc("GET /{$}", s.handleIndex)
 	s.mux.HandleFunc("GET /i/{id}", s.handleItem)
-	s.mux.HandleFunc("GET /i/{id}/gone", s.handleGone)
+	s.mux.HandleFunc("GET /i/{id}/check", s.handleCheck)
 	s.mux.HandleFunc("GET /latest", s.handleLatest)
 	s.mux.HandleFunc("GET /list", s.handleList)
 	s.mux.HandleFunc("GET /raw/{id}", s.handleRaw)
@@ -82,6 +85,7 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 
 	// JSON API, used by the CLI (and by the delete button).
 	s.mux.HandleFunc("POST /api/items", s.handlePush)
+	s.mux.HandleFunc("PUT /api/items/{id}", s.handlePush)
 	s.mux.HandleFunc("GET /api/items", s.handleAPIList)
 	s.mux.HandleFunc("DELETE /api/items/{id}", s.handleDelete)
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
@@ -235,12 +239,18 @@ func (s *Server) handleLatest(w http.ResponseWriter, r *http.Request) {
 	s.show(w, r, "")
 }
 
-// handleGone is asked by the item on screen whenever something is deleted.
-// 204 (no swap) if the item still exists; otherwise the newest item (follow on) or a notice.
-func (s *Server) handleGone(w http.ResponseWriter, r *http.Request) {
+// handleCheck is asked by the item on screen when items are deleted or updated (follow off).
+// 204 (no swap) if it is unchanged; the new version if it was updated; if it was deleted,
+// the newest item (follow on) or a notice.
+func (s *Server) handleCheck(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, err := s.store.Get(id); err == nil {
-		w.WriteHeader(http.StatusNoContent)
+	m, err := s.store.Get(id)
+	if err == nil {
+		if strconv.Itoa(m.Rev()) == r.FormValue("v") {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		s.show(w, r, id)
 		return
 	}
 	if r.FormValue("follow") == "1" {
@@ -407,7 +417,7 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		disp = "attachment"
 	}
 	h.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": m.Filename}))
-	http.ServeContent(w, r, m.Filename, m.CreatedAt, f)
+	http.ServeContent(w, r, m.Filename, m.Active(), f)
 }
 
 // --- SSE -----------------------------------------------------------------------
@@ -449,24 +459,76 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 
 // --- JSON API ------------------------------------------------------------------
 
+// handlePush stores an uploaded file.
+//
+//	POST /api/items       updates the latest item with the same file name, project and host,
+//	                      or creates a new one; with the field new=1 always creates one.
+//	PUT  /api/items/{id}  replaces the file of that item.
 func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 	// The limit applies to the file; leave room for the multipart envelope and fields.
 	if s.info.MaxUpload > 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, s.info.MaxUpload+1<<20)
 	}
+	staged, fields, ok := s.readUpload(w, r)
+	if !ok {
+		return
+	}
+	defer staged.Abort() // no-op once committed or replaced
+
+	meta := store.Meta{Title: fields["title"], Note: fields["note"], Project: fields["project"], Host: fields["host"]}
+	target := r.PathValue("id")
+	if target == "" && fields["new"] != "1" {
+		existing, found, err := s.store.FindByName(staged.Filename(), meta.Project, meta.Host)
+		if err != nil {
+			s.serverError(w, err)
+			return
+		}
+		if found {
+			target = existing.ID
+		}
+	}
+
+	var m store.Meta
+	var err error
+	if target != "" {
+		m, err = staged.Replace(target, meta)
+	} else {
+		m, err = staged.Commit(meta)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		s.jsonError(w, http.StatusNotFound, store.ErrNotFound.Error()+": "+target)
+		return
+	}
+	if err != nil {
+		s.serverError(w, err)
+		return
+	}
+	name, status := "added", http.StatusCreated
+	if m.Updated() && target != "" {
+		name, status = "updated", http.StatusOK
+	}
+	data, _ := json.Marshal(m)
+	s.hub.publish(event{name: name, data: data})
+	s.log.Info("push", "event", name, "id", m.ID, "version", m.Rev(), "title", m.Title, "project", m.Project, "size", m.Size)
+	writeJSON(w, status, api.Item{Meta: m, URL: s.itemURL(m.ID), Replaced: name == "updated"})
+}
+
+// readUpload reads the multipart body: the form fields and the file, staged on disk.
+// On failure it has already written the error response.
+func (s *Server) readUpload(w http.ResponseWriter, r *http.Request) (*store.Staged, map[string]string, bool) {
 	mr, err := r.MultipartReader()
 	if err != nil {
 		s.jsonError(w, http.StatusBadRequest, "serve un multipart/form-data con il campo file")
-		return
+		return nil, nil, false
 	}
 	fields := map[string]string{}
 	var staged *store.Staged
-	committed := false
-	defer func() {
-		if staged != nil && !committed {
+	fail := func() (*store.Staged, map[string]string, bool) {
+		if staged != nil {
 			staged.Abort()
 		}
-	}()
+		return nil, nil, false
+	}
 	for {
 		part, err := mr.NextPart()
 		if err == io.EOF {
@@ -474,45 +536,31 @@ func (s *Server) handlePush(w http.ResponseWriter, r *http.Request) {
 		}
 		if err != nil {
 			s.uploadError(w, err)
-			return
+			return fail()
 		}
 		if part.FormName() == "file" {
 			if staged != nil {
 				s.jsonError(w, http.StatusBadRequest, "un solo file per push")
-				return
+				return fail()
 			}
 			if staged, err = s.store.Stage(part.FileName(), part, s.info.MaxUpload); err != nil {
 				s.uploadError(w, err)
-				return
+				return fail()
 			}
 			continue
 		}
 		v, err := io.ReadAll(io.LimitReader(part, 64<<10))
 		if err != nil {
 			s.uploadError(w, err)
-			return
+			return fail()
 		}
 		fields[part.FormName()] = strings.TrimSpace(string(v))
 	}
 	if staged == nil {
 		s.jsonError(w, http.StatusBadRequest, "manca il campo file")
-		return
+		return fail()
 	}
-	m, err := staged.Commit(store.Meta{
-		Title:   fields["title"],
-		Note:    fields["note"],
-		Project: fields["project"],
-		Host:    fields["host"],
-	})
-	if err != nil {
-		s.serverError(w, err)
-		return
-	}
-	committed = true
-	data, _ := json.Marshal(m)
-	s.hub.publish(event{name: "added", data: data})
-	s.log.Info("push", "id", m.ID, "title", m.Title, "project", m.Project, "size", m.Size)
-	writeJSON(w, http.StatusCreated, api.Item{Meta: m, URL: s.itemURL(m.ID)})
+	return staged, fields, true
 }
 
 func (s *Server) uploadError(w http.ResponseWriter, err error) {

@@ -1,14 +1,15 @@
 {{define "viewer"}}
 {{- with .Item}}
 <article class="item" data-id="{{.ID}}"
-         hx-get="/i/{{.ID}}/gone" hx-trigger="sse:deleted" hx-vals="js:{follow: vf.following ? 1 : 0}"
+         hx-get="/i/{{.ID}}/check" hx-trigger="sse:deleted, sse:updated[!vf.following]"
+         hx-vals="js:{follow: vf.following ? 1 : 0, v: {{.Rev}}}"
          hx-target="#viewer">
   <header class="head">
     <div class="row">
       <h1 title="{{.Title}}">{{.Title}}</h1>
       <span class="actions">
-        <a class="btn" href="/raw/{{.ID}}" target="_blank" rel="noopener">grezzo</a>
-        <a class="btn" href="/raw/{{.ID}}?dl=1">scarica</a>
+        <a class="btn" href="{{raw .Meta}}" target="_blank" rel="noopener">grezzo</a>
+        <a class="btn" href="{{raw .Meta}}&amp;dl=1">scarica</a>
         <button class="btn danger" type="button" hx-delete="/api/items/{{.ID}}" hx-swap="none"
                 hx-confirm="Eliminare «{{.Title}}»?">elimina</button>
       </span>
@@ -16,7 +17,12 @@
     <div class="sub">
       {{with .Project}}<span>{{.}}</span>{{end}}
       {{with .Host}}<span>{{.}}</span>{{end}}
+      {{- if .Updated}}
+      <span class="upd{{if fresh .Meta}} fresh{{end}}">aggiornato <time datetime="{{iso .Active}}">{{clock .Active}}</time> · v{{.Rev}}</span>
+      <span>creato <time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></span>
+      {{- else}}
       <span><time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></span>
+      {{- end}}
       <span>{{.Filename}}</span>
       <span>{{size .Size}}</span>
     </div>
@@ -24,24 +30,24 @@
   </header>
   <div class="stage stage-{{.Kind}}">
   {{- if eq .Kind "image"}}
-    <img src="/raw/{{.ID}}" alt="{{.Title}}">
+    <img src="{{raw .Meta}}" alt="{{.Title}}">
   {{- else if eq .Kind "video"}}
-    <video src="/raw/{{.ID}}" controls autoplay muted playsinline></video>
+    <video src="{{raw .Meta}}" controls autoplay muted playsinline></video>
   {{- else if eq .Kind "audio"}}
-    <audio src="/raw/{{.ID}}" controls></audio>
+    <audio src="{{raw .Meta}}" controls></audio>
   {{- else if eq .Kind "pdf"}}
-    <iframe src="/raw/{{.ID}}" title="{{.Title}}"></iframe>
+    <iframe src="{{raw .Meta}}" title="{{.Title}}"></iframe>
   {{- else if eq .Kind "html"}}
-    <iframe src="/raw/{{.ID}}" sandbox="allow-scripts" title="{{.Title}}"></iframe>
+    <iframe src="{{raw .Meta}}" sandbox="allow-scripts" title="{{.Title}}"></iframe>
   {{- else if .Body.HTML}}
-    {{- if .Body.Truncated}}<p class="warn">File lungo: mostrati solo i primi 2 MB. <a href="/raw/{{.ID}}" target="_blank" rel="noopener">Apri il file intero</a>.</p>{{end}}
+    {{- if .Body.Truncated}}<p class="warn">File lungo: mostrati solo i primi 2 MB. <a href="{{raw .Meta}}" target="_blank" rel="noopener">Apri il file intero</a>.</p>{{end}}
     <div class="text">{{.Body.HTML}}</div>
   {{- else if .RenderErr}}
     <p class="warn">Impossibile mostrare il file: {{.RenderErr}}</p>
   {{- else}}
     <div class="download">
       <p>Questo tipo di file non si può mostrare qui.</p>
-      <a class="btn" href="/raw/{{.ID}}?dl=1">scarica {{.Filename}}</a>
+      <a class="btn" href="{{raw .Meta}}&amp;dl=1">scarica {{.Filename}}</a>
     </div>
   {{- end}}
   </div>

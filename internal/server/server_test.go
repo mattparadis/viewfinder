@@ -195,3 +195,112 @@ func TestPruneDryRun(t *testing.T) {
 		t.Errorf("after prune = %+v", res)
 	}
 }
+
+func upload(t *testing.T, method, url, filename, content string, fields map[string]string) (int, api.Item) {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, v := range fields {
+		mw.WriteField(k, v)
+	}
+	fw, _ := mw.CreateFormFile("file", filename)
+	io.WriteString(fw, content)
+	mw.Close()
+	req, _ := http.NewRequest(method, url, &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var item api.Item
+	json.NewDecoder(resp.Body).Decode(&item)
+	return resp.StatusCode, item
+}
+
+func TestPushSameNameUpdates(t *testing.T) {
+	ts, _ := newTestServer(t)
+	f := map[string]string{"project": "proj", "host": "box"}
+
+	code, first := upload(t, "POST", ts.URL+"/api/items", "chart.png", "v1", f)
+	if code != http.StatusCreated || first.Replaced {
+		t.Fatalf("first push: %d %+v", code, first)
+	}
+	code, second := upload(t, "POST", ts.URL+"/api/items", "chart.png", "v2!", f)
+	if code != http.StatusOK || !second.Replaced || second.ID != first.ID || second.Rev() != 2 || second.Size != 3 {
+		t.Fatalf("same-name push: %d %+v", code, second)
+	}
+
+	// Another project, or new=1: separate items.
+	_, other := upload(t, "POST", ts.URL+"/api/items", "chart.png", "x", map[string]string{"project": "altro", "host": "box"})
+	_, forced := upload(t, "POST", ts.URL+"/api/items", "chart.png", "y", map[string]string{"project": "proj", "host": "box", "new": "1"})
+	if other.ID == first.ID || forced.ID == first.ID || other.Replaced || forced.Replaced {
+		t.Errorf("expected new items: other %s forced %s first %s", other.ID, forced.ID, first.ID)
+	}
+
+	// Explicit update by id, with another name.
+	code, third := upload(t, "PUT", ts.URL+"/api/items/"+first.ID, "chart.svg", "<svg/>", nil)
+	if code != http.StatusOK || third.ID != first.ID || third.Rev() != 3 || third.Filename != "chart.svg" {
+		t.Errorf("PUT: %d %+v", code, third)
+	}
+	if code, _ := upload(t, "PUT", ts.URL+"/api/items/20990101-000000-0000", "a.txt", "a", nil); code != http.StatusNotFound {
+		t.Errorf("PUT unknown id: %d", code)
+	}
+
+	// Raw URL carries the version; the file served is the new one.
+	r, _ := http.Get(ts.URL + "/raw/" + first.ID + "?v=3")
+	b, _ := io.ReadAll(r.Body)
+	r.Body.Close()
+	if string(b) != "<svg/>" || r.Header.Get("Content-Type") != "image/svg+xml" {
+		t.Errorf("raw after update: %q %s", b, r.Header.Get("Content-Type"))
+	}
+
+	// The item on screen checks its version.
+	check := func(v string) int {
+		req, _ := http.NewRequest("GET", ts.URL+"/i/"+first.ID+"/check?follow=0&v="+v, nil)
+		req.Header.Set("HX-Request", "true")
+		r, _ := http.DefaultClient.Do(req)
+		r.Body.Close()
+		return r.StatusCode
+	}
+	if c := check("3"); c != http.StatusNoContent {
+		t.Errorf("check current version: %d", c)
+	}
+	if c := check("2"); c != http.StatusOK {
+		t.Errorf("check old version: %d", c)
+	}
+}
+
+func TestUpdatedEvent(t *testing.T) {
+	ts, _ := newTestServer(t)
+	f := map[string]string{"project": "proj"}
+	upload(t, "POST", ts.URL+"/api/items", "a.txt", "1", f)
+
+	resp, err := http.Get(ts.URL + "/events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	lines := make(chan string, 16)
+	go func() {
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			lines <- sc.Text()
+		}
+	}()
+	upload(t, "POST", ts.URL+"/api/items", "a.txt", "2", f)
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case l := <-lines:
+			if l == "event: updated" {
+				return
+			}
+			if l == "event: added" {
+				t.Fatal("got added, want updated")
+			}
+		case <-deadline:
+			t.Fatal("no updated event")
+		}
+	}
+}

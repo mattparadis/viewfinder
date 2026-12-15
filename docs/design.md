@@ -31,8 +31,23 @@ web/                    templates and static assets (embedded)
   `created_at`, which is more precise than the id.
 - Uploads are streamed to `DATA/.tmp/`, then the directory is renamed into place: a half-written item
   is never visible. Deletion renames out of sight first, then removes.
-- `viewed_at` in `meta.json` is set the first time an item is shown: it drives the "unseen" dot, so
+- `viewed_at` in `meta.json` is set the first time an item is shown (and cleared by an update): it drives the "unseen" dot, so
   the dot is right even for items pushed while no page was open, and from any device.
+
+## Updates
+
+- No history: an update replaces the file, keeps the id (so URLs stay valid), bumps `version` and
+  sets `updated_at`. Title and note change only when given; a default title (the file name) follows
+  a new file name.
+- `POST /api/items` looks for the most recently active item with the same file name, project and
+  host and updates it; the field `new=1` skips the lookup. `PUT /api/items/{id}` updates by id.
+  The lookup happens on the server, so it sees the same sanitized name the store uses.
+- The new file is renamed next to the old one and then onto its name, so a reader sees either the
+  old or the new file, never a partial one.
+- "Activity" is `updated_at`, or `created_at` for items never updated: it orders the list and drives
+  retention (`--keep`, `prune -d`), so an item updated today survives even if created long ago.
+- Raw URLs carry the version (`/raw/<id>?v=3`): raw files are cached by the browser, and the version
+  makes an update a different URL.
 
 ## Follow mode
 
@@ -42,15 +57,20 @@ web/                    templates and static assets (embedded)
   element that fetches `/latest`; the list refreshes on `sse:added[!vf.following]`.
 - Fragments for the viewer carry the list as an out-of-band swap, so the selection and dots stay in
   sync with what is shown.
-- The item on screen asks `/i/{id}/gone` on every `deleted` event: 204 if it still exists, otherwise
-  the newest item (follow on) or an "item deleted" notice.
+- An `updated` event behaves like `added` for follow mode: the updated item moves to the top and,
+  with follow on, to the center.
+- The item on screen asks `/i/{id}/check?v=N` on every `deleted` event, and on `updated` when follow
+  is off: 204 if unchanged, the new version if it was updated (it reloads in place), and if it was
+  deleted the newest item (follow on) or an "item deleted" notice.
+- The selected entry in the list never shows the unseen dot: it is on screen, even if the list
+  response races the viewer's.
 - `web/static/app.js` covers only what htmx cannot: browser notifications, the unseen counter in the
   tab title (Page Visibility API) and persisting the follow state.
 
 ## Server-Sent Events
 
-- `GET /events` sends `added` (the item's metadata) and `deleted` (a list of ids, so a prune is one
-  event). A ping every 30 s keeps proxies such as `tailscale serve` from closing idle streams.
+- `GET /events` sends `added` and `updated` (the item's metadata) and `deleted` (a list of ids, so a
+  prune is one event). A ping every 30 s keeps proxies such as `tailscale serve` from closing idle streams.
 - The HTTP server has only a `ReadHeaderTimeout`: read/write timeouts would cut SSE streams and large
   uploads.
 - On shutdown the hub closes every subscription, so open streams don't hold the server up.

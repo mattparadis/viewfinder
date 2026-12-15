@@ -30,10 +30,12 @@
       : "Segui disattivato: i nuovi elementi compaiono solo nella lista. Clicca per attivare.";
   }
 
-  function notify(item) {
+  function notify(item, updated) {
     if (!("Notification" in window) || Notification.permission !== "granted") return;
+    var body = updated ? "aggiornato (v" + item.version + ")" : "";
+    if (item.project) body += (body ? " · " : "") + "da " + item.project;
     var n = new Notification(item.title, {
-      body: item.project ? "da " + item.project : "",
+      body: body,
       tag: "viewfinder-" + item.id,
     });
     n.onclick = function () { window.focus(); n.close(); };
@@ -75,11 +77,13 @@
     connected = true;
     if (src._vf) return;
     src._vf = true;
-    src.addEventListener("added", function (ev) {
+    function arrived(ev) {
       if (!document.hidden) return;
       unseen++;
       setTitle();
-      try { notify(JSON.parse(ev.data)); } catch (_) {}
-    });
+      try { notify(JSON.parse(ev.data), ev.type === "updated"); } catch (_) {}
+    }
+    src.addEventListener("added", arrived);
+    src.addEventListener("updated", arrived);
   });
 })();

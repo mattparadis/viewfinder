@@ -29,7 +29,8 @@ type Status struct {
 // Item is an item with the URL of its page.
 type Item struct {
 	store.Meta
-	URL string `json:"url"`
+	URL      string `json:"url"`
+	Replaced bool   `json:"replaced,omitempty"` // in a push response: an existing item was updated
 }
 
 // PruneRequest is the body of POST /api/prune: delete items created at or before Before.

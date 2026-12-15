@@ -4,7 +4,8 @@ See in your browser the files an AI coding agent (Claude Code, Codex, …) wants
 terminal can't display: images, video, audio, PDF, HTML, markdown, code, text.
 
 The agent runs `viewfinder push chart.png --title "p95 latency"`, and the page you keep open in the
-browser shows it right away, without reloading. A single binary is both the server and the CLI.
+browser shows it right away, without reloading. When it regenerates `chart.png` and pushes it again,
+the same item is updated in place. A single binary is both the server and the CLI.
 
 It is meant for a machine you reach over SSH: the server listens on localhost only, and you expose it
 to your own devices with [Tailscale](https://tailscale.com/) (or any reverse proxy you like).
@@ -56,6 +57,8 @@ Paste this into the agents' `CLAUDE.md` / `AGENTS.md`:
 To show me a file I can't see from the terminal (images, video, PDF, HTML), run
 `viewfinder push <file> --title "<what it is>"`. Add `--note "..."` for a comment.
 For generated output: `command | viewfinder push - --name result.json --title "..."`.
+Pushing a file with the same name again updates the item I'm looking at: use the same name for a
+new version of the same thing, a different name (or `--new`) for something else.
 ```
 
 Sandboxed agents (Codex, Claude Code with the sandbox on) must be allowed to reach
@@ -65,7 +68,8 @@ Sandboxed agents (Codex, Claude Code with the sandbox on) must be allowed to rea
 
 ```
 viewfinder serve  [--addr 127.0.0.1:8790] [--keep 168h] [--data DIR] [--public-url URL] [--max-upload 1GiB]
-viewfinder push   FILE [--title "..."] [--note "..."]      FILE = - reads stdin (needs --name file.ext)
+viewfinder push   FILE [--title "..."] [--note "..."] [--new | --update ID]
+                  FILE = - reads stdin (needs --name file.ext)
 viewfinder ls     [-n 20]
 viewfinder status
 viewfinder prune  [-d N] [-n|--dry-run] [-y]
@@ -76,11 +80,16 @@ viewfinder version
 - `push` stores with the item its title (default: the file name), the note, the project (the name of
   the directory it was run from, so you know which agent sent it) and the hostname. It prints the
   item's URL.
+- **Updates**: if an item with the same file name, project and host exists, `push` replaces its file
+  instead of creating a new item: same id and URL, version + 1, title and note kept unless given.
+  `--new` always creates a new item; `--update ID` (or the item's URL) replaces that item's file,
+  whatever its name. There is no history: the previous version is gone.
 - `prune` without `-d` deletes everything; `-d 2` keeps the last 48 hours. It asks for confirmation
   showing how many items and how much space it frees (`-y` skips it); `-n` only shows.
 - `ls`, `rm`, `prune` and `status` go through the server, so the open page updates; when the server is
   down they work directly on the data directory.
-- `--keep` (default 7 days, `0` = never): items older than this are deleted at startup and then hourly.
+- `--keep` (default 7 days, `0` = never): items not pushed or updated for longer than this are deleted
+  at startup and then hourly.
 
 Environment:
 
@@ -94,9 +103,11 @@ Environment:
 
 - History on the left (newest first), the selected item large in the middle. Each item has its own
   URL (`/i/<id>`), a link to the raw file, a download link and a delete button.
-- **segui** ("follow", on by default): every new item is shown as soon as it arrives, even if you were
-  looking at an older one. Only its button turns it off; while off, new items show up in the list
-  with a dot until you open them. Turning it back on jumps to the newest.
+- **segui** ("follow", on by default): every new or updated item is shown as soon as it arrives, even
+  if you were looking at an older one. Only its button turns it off; while off, new and updated items
+  move to the top of the list with a dot until you open them. Turning it back on jumps to the newest.
+- Updated items carry a `v2`, `v3`… label in the list and "aggiornato" ("updated") with the time in
+  the header. If the item on screen is updated, it reloads in place.
 - The tab title counts items that arrived while you weren't looking; the **notifiche** button enables
   browser notifications.
 

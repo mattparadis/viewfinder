@@ -121,16 +121,26 @@ func (c *remote) Delete(id string) (api.PruneResult, error) {
 // pushFields are the metadata sent with a file.
 type pushFields struct {
 	Title, Note, Project, Host string
+	New                        bool   // always create a new item
+	Update                     string // replace the file of this item id
 }
 
 // Push streams r as a multipart upload, without buffering it in memory.
 func (c *remote) Push(filename string, r io.Reader, f pushFields) (api.Item, error) {
+	method, path := http.MethodPost, "/api/items"
+	if f.Update != "" {
+		method, path = http.MethodPut, "/api/items/"+url.PathEscape(f.Update)
+	}
+	newFlag := ""
+	if f.New {
+		newFlag = "1"
+	}
 	pr, pw := io.Pipe()
 	mw := multipart.NewWriter(pw)
 	go func() {
 		err := func() error {
 			// Fields first, then the file.
-			for k, v := range map[string]string{"title": f.Title, "note": f.Note, "project": f.Project, "host": f.Host} {
+			for k, v := range map[string]string{"title": f.Title, "note": f.Note, "project": f.Project, "host": f.Host, "new": newFlag} {
 				if v == "" {
 					continue
 				}
@@ -153,7 +163,7 @@ func (c *remote) Push(filename string, r io.Reader, f pushFields) (api.Item, err
 		pw.CloseWithError(err)
 	}()
 
-	req, err := http.NewRequest(http.MethodPost, c.base+"/api/items", pr)
+	req, err := http.NewRequest(method, c.base+path, pr)
 	if err != nil {
 		return api.Item{}, err
 	}

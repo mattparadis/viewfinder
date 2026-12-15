@@ -46,7 +46,24 @@ type Meta struct {
 	Project   string     `json:"project,omitempty"`
 	Host      string     `json:"host,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
+	Version   int        `json:"version,omitempty"`    // 1 for a new item, +1 at every update
+	UpdatedAt *time.Time `json:"updated_at,omitempty"` // last time the file was replaced
 	ViewedAt  *time.Time `json:"viewed_at,omitempty"`
+}
+
+// Updated reports whether the file was replaced at least once.
+func (m Meta) Updated() bool { return m.UpdatedAt != nil }
+
+// Rev is the version number, at least 1 (items stored before updates existed have none).
+func (m Meta) Rev() int { return max(m.Version, 1) }
+
+// Active is when the item last changed: the last update, or its creation.
+// It orders the list and decides retention.
+func (m Meta) Active() time.Time {
+	if m.UpdatedAt != nil {
+		return *m.UpdatedAt
+	}
+	return m.CreatedAt
 }
 
 // Kind is how the item is rendered.
@@ -122,6 +139,9 @@ func (s *Store) Stage(filename string, r io.Reader, max int64) (*Staged, error) 
 	return st, nil
 }
 
+// Filename is the sanitized name the file will have.
+func (st *Staged) Filename() string { return st.filename }
+
 // Abort discards the staged file.
 func (st *Staged) Abort() { os.RemoveAll(st.dir) }
 
@@ -132,6 +152,8 @@ func (st *Staged) Commit(m Meta) (Meta, error) {
 	m.Size = st.size
 	m.Mime = media.DetectMime(st.filename, st.head)
 	m.CreatedAt = s.now()
+	m.Version = 1
+	m.UpdatedAt = nil
 	m.ViewedAt = nil
 	if strings.TrimSpace(m.Title) == "" {
 		m.Title = st.filename
@@ -157,6 +179,69 @@ func (st *Staged) Commit(m Meta) (Meta, error) {
 	return Meta{}, errors.New("impossibile generare un id univoco")
 }
 
+// Replace puts the staged file in place of an existing item's file: same id, version + 1,
+// marked as not viewed. Title and note change only when given.
+func (st *Staged) Replace(id string, m Meta) (Meta, error) {
+	s := st.s
+	defer st.Abort()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	old, err := s.Get(id)
+	if err != nil {
+		return Meta{}, err
+	}
+	dir := filepath.Join(s.dir, id)
+	// Move the new file next to the old one first (same filesystem), then into its name:
+	// the rename replaces an old file with the same name atomically.
+	incoming := filepath.Join(dir, ".incoming-"+randHex(4))
+	if err := os.Rename(filepath.Join(st.dir, st.filename), incoming); err != nil {
+		return Meta{}, err
+	}
+	if err := os.Rename(incoming, filepath.Join(dir, st.filename)); err != nil {
+		os.Remove(incoming)
+		return Meta{}, err
+	}
+	now := s.now()
+	updated := old
+	updated.Filename = st.filename
+	updated.Size = st.size
+	updated.Mime = media.DetectMime(st.filename, st.head)
+	updated.Version = old.Rev() + 1
+	updated.UpdatedAt = &now
+	updated.ViewedAt = nil
+	if strings.TrimSpace(m.Title) != "" {
+		updated.Title = m.Title
+	} else if old.Title == old.Filename {
+		updated.Title = st.filename // the title was the default: follow the new name
+	}
+	if m.Note != "" {
+		updated.Note = m.Note
+	}
+	if err := writeMeta(dir, updated); err != nil {
+		return Meta{}, err
+	}
+	if old.Filename != st.filename {
+		os.Remove(filepath.Join(dir, old.Filename))
+	}
+	return updated, nil
+}
+
+// FindByName returns the most recently active item with this file name, project and host:
+// the one a push of the same file updates.
+func (s *Store) FindByName(filename, project, host string) (Meta, bool, error) {
+	filename = SanitizeFilename(filename)
+	items, err := s.List()
+	if err != nil {
+		return Meta{}, false, err
+	}
+	for _, m := range items {
+		if m.Filename == filename && m.Project == project && m.Host == host {
+			return m, true, nil
+		}
+	}
+	return Meta{}, false, nil
+}
+
 // Add stages and commits in one step.
 func (s *Store) Add(m Meta, r io.Reader, max int64) (Meta, error) {
 	st, err := s.Stage(m.Filename, r, max)
@@ -166,7 +251,7 @@ func (s *Store) Add(m Meta, r io.Reader, max int64) (Meta, error) {
 	return st.Commit(m)
 }
 
-// List returns all items, newest first. Directories with an unreadable meta.json are skipped.
+// List returns all items, most recently active first. Directories with an unreadable meta.json are skipped.
 func (s *Store) List() ([]Meta, error) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
@@ -184,8 +269,9 @@ func (s *Store) List() ([]Meta, error) {
 		items = append(items, m)
 	}
 	sort.Slice(items, func(i, j int) bool {
-		if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
-			return items[i].CreatedAt.After(items[j].CreatedAt)
+		ai, aj := items[i].Active(), items[j].Active()
+		if !ai.Equal(aj) {
+			return ai.After(aj)
 		}
 		return items[i].ID > items[j].ID
 	})
@@ -262,7 +348,7 @@ func (s *Store) remove(id string) error {
 	return os.RemoveAll(trash)
 }
 
-// Older returns the items created at or before cutoff.
+// Older returns the items last active at or before cutoff.
 func (s *Store) Older(cutoff time.Time) ([]Meta, error) {
 	items, err := s.List()
 	if err != nil {
@@ -270,14 +356,14 @@ func (s *Store) Older(cutoff time.Time) ([]Meta, error) {
 	}
 	var old []Meta
 	for _, m := range items {
-		if !m.CreatedAt.After(cutoff) {
+		if !m.Active().After(cutoff) {
 			old = append(old, m)
 		}
 	}
 	return old, nil
 }
 
-// Prune deletes the items created at or before cutoff. With dryRun it only reports them.
+// Prune deletes the items last active at or before cutoff. With dryRun it only reports them.
 func (s *Store) Prune(cutoff time.Time, dryRun bool) ([]Meta, error) {
 	old, err := s.Older(cutoff)
 	if err != nil || dryRun {
@@ -290,7 +376,7 @@ func (s *Store) Prune(cutoff time.Time, dryRun bool) ([]Meta, error) {
 	return s.Delete(ids...)
 }
 
-// Expire deletes the items older than keep; keep <= 0 disables it.
+// Expire deletes the items not active for longer than keep; keep <= 0 disables it.
 func (s *Store) Expire(keep time.Duration) ([]Meta, error) {
 	if keep <= 0 {
 		return nil, nil
@@ -374,12 +460,14 @@ func SanitizeFilename(name string) string {
 	return name
 }
 
-func newID(t time.Time) string {
-	var b [2]byte
-	if _, err := rand.Read(b[:]); err != nil {
+func newID(t time.Time) string { return t.UTC().Format(idLayout) + "-" + randHex(2) }
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
-	return t.UTC().Format(idLayout) + "-" + hex.EncodeToString(b[:])
+	return hex.EncodeToString(b)
 }
 
 func readMeta(dir string) (Meta, error) {
