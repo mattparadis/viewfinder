@@ -1,5 +1,5 @@
-// What htmx cannot do on its own: the follow switch state, browser notifications, announcements
-// for screen readers, and the unseen counter in the tab title. Everything else is htmx attributes in the templates.
+// What htmx cannot do on its own: the follow switch state, browser notifications, screen-reader
+// announcements, the copy button, and the unseen counter in the tab title. Everything else is htmx attributes in the templates.
 (function () {
   "use strict";
 
@@ -70,6 +70,102 @@
         });
       });
     }
+  });
+
+  // --- copy button -------------------------------------------------------
+  // The web clipboard holds text and PNG images only: images are converted to PNG, a video
+  // gives the frame on screen, and kinds with no clipboard form (audio, PDF, other) give a link.
+
+  function canvasPNG(source, w, h) {
+    var c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    c.getContext("2d").drawImage(source, 0, 0, w, h);
+    return new Promise(function (ok, fail) {
+      c.toBlob(function (b) { b ? ok(b) : fail(new Error("conversione non riuscita")); }, "image/png");
+    });
+  }
+
+  function fetchOK(src) {
+    return fetch(src).then(function (r) {
+      if (!r.ok) throw new Error("file non disponibile (" + r.status + ")");
+      return r;
+    });
+  }
+
+  function imagePNG(src) {
+    return fetchOK(src).then(function (r) { return r.blob(); }).then(function (blob) {
+      if (blob.type === "image/png") return blob;
+      var url = URL.createObjectURL(blob);
+      var img = new Image();
+      img.src = url;
+      return img.decode().then(function () {
+        return canvasPNG(img, img.naturalWidth || 1024, img.naturalHeight || 1024);
+      }).finally(function () { URL.revokeObjectURL(url); });
+    });
+  }
+
+  function framePNG() {
+    var v = document.querySelector("#viewer video");
+    if (!v || !v.videoWidth) return Promise.reject(new Error("video non ancora pronto"));
+    return canvasPNG(v, v.videoWidth, v.videoHeight);
+  }
+
+  function textBlob(src) {
+    return fetchOK(src).then(function (r) { return r.text(); }).then(function (t) {
+      return new Blob([t], { type: "text/plain" });
+    });
+  }
+
+  // The blob promise goes straight into ClipboardItem, so the write starts within the click.
+  function copyBlob(type, promise) {
+    if (window.ClipboardItem) {
+      var data = {};
+      data[type] = promise;
+      return navigator.clipboard.write([new ClipboardItem(data)]);
+    }
+    if (type !== "text/plain") return Promise.reject(new Error("il browser non copia immagini"));
+    return promise.then(function (b) { return b.text(); }).then(function (t) { return navigator.clipboard.writeText(t); });
+  }
+
+  function copy(btn) {
+    var src = btn.dataset.src;
+    switch (btn.dataset.copy) {
+      case "image": return copyBlob("image/png", imagePNG(src));
+      case "frame": return copyBlob("image/png", framePNG());
+      case "text": return copyBlob("text/plain", textBlob(src));
+    }
+    return navigator.clipboard.writeText(new URL(src, location.href).href);
+  }
+
+  function feedback(btn, ok, msg) {
+    if (!btn.dataset.label) btn.dataset.label = btn.textContent;
+    clearTimeout(btn._t);
+    btn.classList.toggle("ok", ok);
+    btn.classList.toggle("err", !ok);
+    btn.textContent = ok ? "copiato" : "non copiato";
+    if (msg) btn.title = msg;
+    btn._t = setTimeout(function () {
+      btn.textContent = btn.dataset.label;
+      btn.classList.remove("ok", "err");
+    }, ok ? 1500 : 3000);
+  }
+
+  // The clipboard needs a secure context (https or localhost): without it the button stays hidden.
+  function showCopy() {
+    if (!navigator.clipboard || !window.isSecureContext) return;
+    document.querySelectorAll("#viewer .copy[hidden]").forEach(function (b) { b.hidden = false; });
+  }
+  document.addEventListener("DOMContentLoaded", showCopy);
+  document.addEventListener("htmx:afterSettle", showCopy);
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest && e.target.closest("#viewer .copy");
+    if (!btn) return;
+    copy(btn).then(
+      function () { feedback(btn, true); },
+      function (err) { feedback(btn, false, "Copia non riuscita: " + (err && err.message || err)); }
+    );
   });
 
   document.addEventListener("visibilitychange", function () {

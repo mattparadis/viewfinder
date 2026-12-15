@@ -8,6 +8,12 @@
     <div class="row">
       <h1 title="{{.Title}}">{{.Title}}</h1>
       <span class="actions">
+        {{- $copy := "link"}}{{$label := "copia link"}}{{$hint := "Copia il link al file"}}
+        {{- if eq .Kind "image"}}{{$copy = "image"}}{{$label = "copia"}}{{$hint = "Copia l'immagine negli appunti"}}
+        {{- else if eq .Kind "video"}}{{$copy = "frame"}}{{$label = "copia fotogramma"}}{{$hint = "Copia come immagine il fotogramma mostrato ora"}}
+        {{- else if or (eq .Kind "markdown") (eq .Kind "code") (eq .Kind "text") (eq .Kind "html")}}{{$copy = "text"}}{{$label = "copia"}}{{$hint = "Copia il testo del file"}}
+        {{- end}}
+        <button class="btn copy" type="button" data-copy="{{$copy}}" data-src="{{raw .Meta}}" title="{{$hint}}" hidden>{{$label}}</button>
         <a class="btn" href="{{raw .Meta}}" target="_blank" rel="noopener">grezzo</a>
         <a class="btn" href="{{raw .Meta}}&amp;dl=1">scarica</a>
         <button class="btn danger" type="button" hx-delete="/api/items/{{.ID}}" hx-swap="none"

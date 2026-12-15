@@ -32,7 +32,7 @@ typography:
     letterSpacing: "-0.012em"
   brand:
     fontFamily: "Chivo, system-ui, sans-serif"
-    fontSize: "19px"
+    fontSize: "18px"
     fontWeight: 300
     lineHeight: 1
     letterSpacing: "0.005em"
@@ -191,7 +191,7 @@ A graphite ramp on near-black, a calibration set of mid-saturation kind hues, an
 
 ### Hierarchy
 - **Display** (330, 30px, 1.15, -0.012em): the item title in the head, single line with ellipsis. Markdown h1 uses the same voice at 32px. Drops to 22px and wraps under 800px.
-- **Brand** (300, 19px, 1, 0.005em): the lowercase "viewfinder" wordmark in the sidebar bar.
+- **Brand** (300, 18px, 1, 0.005em): the lowercase "viewfinder" wordmark in the sidebar bar, 9px after the logo.
 - **Empty statement** (300, 24px, 1.3): the one-line message of the empty, deleted and not-found states, in Soft.
 - **Headline** (450, 21px, 1.2): markdown h2, with a 1px Line rule under it.
 - **Title** (600, 17px, 1.2): markdown h3.
@@ -208,7 +208,7 @@ A graphite ramp on near-black, a calibration set of mid-saturation kind hues, an
 
 ## Layout
 
-A fixed two-column grid: a 320px sidebar and a fluid viewer filling the rest of the viewport (`body` does not scroll; the list and the stage scroll independently). The sidebar is a 60px bar (wordmark left, "notifiche" and "segui" right) over the scrolling list. The viewer is a head (title row with actions right, a wrapping row of labelled data fields with 26px column gap, then the optional note at max 75ch) above the stage, which takes all remaining height and centres the file. Images and video get 24px of padding and fit with `object-fit: contain`; PDF and HTML iframes stretch edge to edge; code and text fill the stage from the top; markdown centres in a 68ch column with 36px/40px padding.
+A fixed two-column grid: a 320px sidebar and a fluid viewer filling the rest of the viewport (`body` does not scroll; the list and the stage scroll independently). The sidebar is a 60px bar (logo and wordmark left, "notifiche" and "segui" right) over the scrolling list. The viewer is a head (title row with actions right, a wrapping row of labelled data fields with 26px column gap, then the optional note at max 75ch) above the stage, which takes all remaining height and centres the file. Images and video get 24px of padding and fit with `object-fit: contain`; PDF and HTML iframes stretch edge to edge; code and text fill the stage from the top; markdown centres in a 68ch column with 36px/40px padding.
 
 Spacing rhythm is small and dense: 4, 6, 8, 10, 12, 16, 24 and 32px recur; head padding is 22px 32px 18px. One breakpoint at 800px stacks the layout (list 40vh on top, viewer below), reduces head padding to 16px 18px 14px and lets the title wrap. Desktop is the real context.
 
@@ -231,6 +231,12 @@ Two instrument marks are part of the shape language:
 
 ### Buttons
 Quiet graphite controls that never compete with the file. 32px tall, 0 12px padding, Raised fill, 1px Line 2 border, 7px radius, Label type. Hover: Raised 2 fill, border #474d55. The danger variant ("elimina") is identical at rest and turns coral (text and 60% border) on hover. Focus: 2px white outline at 2px offset. Transitions 0.15s on background, border and colour, removed under reduced motion.
+
+### Logo
+`web/static/logo.svg`, also the favicon: a camera viewfinder. A 32-unit Panel tile with 7-unit radius, four rounded corner marks in Text (2.6-unit stroke, round caps, 5.5-unit arms on a 21-unit square) and a solid Signal cross at the centre (8 units, 2.6-unit stroke). The weight is chosen to stay crisp at 16px in a browser tab. Shown at 22px in the bar with a 6px radius and a 1px Line 2 ring, and at 64px at the top of the README. The tile is part of the mark, so it reads on light and dark grounds alike.
+
+### Copy button ("copia")
+First in the item head's actions, a standard button whose label says what it copies: "copia" (image as PNG, or raw text), "copia fotogramma" (the video frame on screen), "copia link" (audio, PDF, other). Hidden when the page is not a secure context. Feedback for 1.5s: label "copiato" in Code Green with a 60% green border; on failure "non copiato" in coral for 3s, with the reason in the title.
 
 ### Toggle ("segui")
 A button carrying a 7px circular lamp before its label: Other Slate when off, Code Green when on; `aria-pressed` mirrors the state.

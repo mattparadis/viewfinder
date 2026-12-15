@@ -1,3 +1,5 @@
+<img src="web/static/logo.svg" alt="" width="64" height="64">
+
 # viewfinder
 
 See in your browser the files an AI coding agent (Claude Code, Codex, …) wants to show you but that a
@@ -103,6 +105,10 @@ Environment:
 
 - History on the left (newest first), the selected item large in the middle. Each item has its own
   URL (`/i/<id>`), a link to the raw file, a download link and a delete button.
+- **copia** ("copy") puts the item on the clipboard: images as an image (converted to PNG, the
+  only image format browsers can copy), markdown, code, text and HTML as their raw text, a video
+  as the frame on screen. Audio, PDF and other files can't go on the web clipboard, so the button
+  copies a link to the file instead. The clipboard needs HTTPS or localhost: the Tailscale URL works.
 - **segui** ("follow", on by default): every new or updated item is shown as soon as it arrives, even
   if you were looking at an older one. Only its button turns it off; while off, new and updated items
   move to the top of the list marked "nuovo" until you open them. Turning it back on jumps to the newest.

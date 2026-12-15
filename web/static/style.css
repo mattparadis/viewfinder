@@ -110,13 +110,21 @@ code, pre { font-family: var(--mono); }
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   height: 60px;
-  padding: 0 12px 0 20px;
+  padding: 0 10px 0 14px;
   border-bottom: 1px solid var(--line);
 }
 
-.brand { font: 300 19px/1 var(--sans); letter-spacing: .005em; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 300 18px/1 var(--sans);
+  letter-spacing: .005em;
+}
+
+.brand img { display: block; border-radius: 6px; box-shadow: 0 0 0 1px var(--line-2); }
 
 .tools { display: flex; gap: 6px; }
 
@@ -250,6 +258,10 @@ code, pre { font-family: var(--mono); }
 .btn:hover { background: var(--raised-2); border-color: #474d55; }
 
 .btn.danger:hover { color: var(--danger); border-color: rgba(236, 106, 85, .6); }
+
+/* copy feedback */
+.btn.ok, .btn.ok:hover { color: var(--chip-code); border-color: rgba(90, 163, 107, .6); }
+.btn.err, .btn.err:hover { color: var(--danger); border-color: rgba(236, 106, 85, .6); }
 
 .lamp {
   width: 7px;
