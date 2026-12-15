@@ -58,6 +58,7 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 		"size":      format.Size,
 		"clock":     format.Clock,
 		"ago":       func(t time.Time) string { return format.Ago(t, time.Now()) },
+		"day":       func(t time.Time) string { return format.Day(t, time.Now()) },
 		"iso":       func(t time.Time) string { return t.Format(time.RFC3339) },
 		"kindLabel": kindLabel,
 		"raw":       func(m store.Meta) string { return fmt.Sprintf("/raw/%s?v=%d", m.ID, m.Rev()) },

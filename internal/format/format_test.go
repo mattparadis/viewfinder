@@ -47,3 +47,22 @@ func TestSizeIEC(t *testing.T) {
 		}
 	}
 }
+
+func TestDay(t *testing.T) {
+	now := time.Date(2026, 12, 15, 0, 30, 0, 0, time.Local) // a Tuesday, just after midnight
+	cases := []struct {
+		t    time.Time
+		want string
+	}{
+		{now.Add(-10 * time.Minute), "oggi"},
+		{now.Add(-40 * time.Minute), "ieri"},
+		{time.Date(2026, 12, 14, 0, 0, 0, 0, time.Local), "ieri"},
+		{time.Date(2026, 12, 13, 23, 59, 0, 0, time.Local), "dom 13 dic"},
+		{time.Date(2025, 12, 31, 12, 0, 0, 0, time.Local), "31 dic 2025"},
+	}
+	for _, c := range cases {
+		if got := Day(c.t, now); got != c.want {
+			t.Errorf("Day(%v) = %q, want %q", c.t, got, c.want)
+		}
+	}
+}

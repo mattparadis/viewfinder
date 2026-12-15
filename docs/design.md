@@ -31,8 +31,8 @@ web/                    templates and static assets (embedded)
   `created_at`, which is more precise than the id.
 - Uploads are streamed to `DATA/.tmp/`, then the directory is renamed into place: a half-written item
   is never visible. Deletion renames out of sight first, then removes.
-- `viewed_at` in `meta.json` is set the first time an item is shown (and cleared by an update): it drives the "unseen" dot, so
-  the dot is right even for items pushed while no page was open, and from any device.
+- `viewed_at` in `meta.json` is set the first time an item is shown (and cleared by an update): it drives the "unseen" mark (the yellow "nuovo" pill), so
+  the mark is right even for items pushed while no page was open, and from any device.
 
 ## Updates
 
@@ -55,14 +55,14 @@ web/                    templates and static assets (embedded)
   newest to the center. Only the button turns it off; the state survives reloads (localStorage).
 - htmx does the work through trigger filters, `hx-trigger="sse:added[vf.following]"` on a hidden
   element that fetches `/latest`; the list refreshes on `sse:added[!vf.following]`.
-- Fragments for the viewer carry the list as an out-of-band swap, so the selection and dots stay in
+- Fragments for the viewer carry the list as an out-of-band swap, so the selection and unseen marks stay in
   sync with what is shown.
 - An `updated` event behaves like `added` for follow mode: the updated item moves to the top and,
   with follow on, to the center.
 - The item on screen asks `/i/{id}/check?v=N` on every `deleted` event, and on `updated` when follow
   is off: 204 if unchanged, the new version if it was updated (it reloads in place), and if it was
   deleted the newest item (follow on) or an "item deleted" notice.
-- The selected entry in the list never shows the unseen dot: it is on screen, even if the list
+- The selected entry in the list never shows the unseen mark: it is on screen, even if the list
   response races the viewer's.
 - `web/static/app.js` covers only what htmx cannot: browser notifications, the unseen counter in the
   tab title (Page Visibility API) and persisting the follow state.

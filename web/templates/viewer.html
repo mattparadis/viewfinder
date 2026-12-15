@@ -14,18 +14,16 @@
                 hx-confirm="Eliminare «{{.Title}}»?">elimina</button>
       </span>
     </div>
-    <div class="sub">
-      {{with .Project}}<span>{{.}}</span>{{end}}
-      {{with .Host}}<span>{{.}}</span>{{end}}
+    <dl class="sub">
+      {{with .Project}}<div class="f"><dt>progetto</dt><dd>{{.}}</dd></div>{{end}}
+      {{with .Host}}<div class="f"><dt>da</dt><dd>{{.}}</dd></div>{{end}}
       {{- if .Updated}}
-      <span class="upd{{if fresh .Meta}} fresh{{end}}">aggiornato <time datetime="{{iso .Active}}">{{clock .Active}}</time> · v{{.Rev}}</span>
-      <span>creato <time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></span>
-      {{- else}}
-      <span><time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></span>
+      <div class="f upd{{if fresh .Meta}} fresh{{end}}"><dt>aggiornato</dt><dd><time datetime="{{iso .Active}}">{{clock .Active}}</time> · v{{.Rev}}</dd></div>
       {{- end}}
-      <span>{{.Filename}}</span>
-      <span>{{size .Size}}</span>
-    </div>
+      <div class="f"><dt>creato</dt><dd><time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></dd></div>
+      <div class="f"><dt>file</dt><dd>{{.Filename}}</dd></div>
+      <div class="f"><dt>peso</dt><dd>{{size .Size}}</dd></div>
+    </dl>
     {{with .Note}}<p class="note">{{.}}</p>{{end}}
   </header>
   <div class="stage stage-{{.Kind}}">

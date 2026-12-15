@@ -87,6 +87,30 @@ func Ago(t, now time.Time) string {
 	return t.Local().Format("02/01/2006")
 }
 
+var (
+	weekdays = [...]string{"dom", "lun", "mar", "mer", "gio", "ven", "sab"}
+	months   = [...]string{"gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"}
+)
+
+// Day names the calendar day of t, in local time, for grouping a list:
+// "oggi", "ieri", "lun 14 dic", or "14 dic 2025" for another year.
+func Day(t, now time.Time) string {
+	t, now = t.Local(), now.Local()
+	y, m, d := t.Date()
+	ny, nm, nd := now.Date()
+	today := time.Date(ny, nm, nd, 0, 0, 0, 0, time.Local)
+	day := time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	switch {
+	case day.Equal(today):
+		return "oggi"
+	case day.Equal(today.AddDate(0, 0, -1)):
+		return "ieri"
+	case y == ny:
+		return fmt.Sprintf("%s %d %s", weekdays[t.Weekday()], d, months[m-1])
+	}
+	return fmt.Sprintf("%d %s %d", d, months[m-1], y)
+}
+
 // Clock formats a time in local time, e.g. "15/12/2026 14:32".
 func Clock(t time.Time) string { return t.Local().Format("02/01/2006 15:04") }
 

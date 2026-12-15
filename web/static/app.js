@@ -1,5 +1,5 @@
-// What htmx cannot do on its own: the follow switch state, browser notifications,
-// and the unseen counter in the tab title. Everything else is htmx attributes in the templates.
+// What htmx cannot do on its own: the follow switch state, browser notifications, announcements
+// for screen readers, and the unseen counter in the tab title. Everything else is htmx attributes in the templates.
 (function () {
   "use strict";
 
@@ -41,6 +41,16 @@
     n.onclick = function () { window.focus(); n.close(); };
   }
 
+  // Tells screen readers what arrived, since the page changes on its own.
+  function announce(ev) {
+    var box = document.getElementById("announce");
+    if (!box) return;
+    try {
+      var item = JSON.parse(ev.data);
+      box.textContent = (ev.type === "updated" ? "aggiornato: " + item.title + ", v" + item.version : "nuovo: " + item.title);
+    } catch (_) {}
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     var follow = document.getElementById("follow");
     showFollow(follow);
@@ -78,6 +88,7 @@
     if (src._vf) return;
     src._vf = true;
     function arrived(ev) {
+      announce(ev);
       if (!document.hidden) return;
       unseen++;
       setTitle();

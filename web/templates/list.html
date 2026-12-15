@@ -1,9 +1,17 @@
 {{define "list"}}
+{{- $prev := ""}}
 {{- range .Items}}
-<a class="entry{{if eq .ID $.Selected}} sel{{end}}{{if and (not .ViewedAt) (ne .ID $.Selected)}} unseen{{end}}"
+{{- $day := day .Active}}
+{{- if ne $day $prev}}
+<div class="guide">{{$day}}</div>
+{{- $prev = $day}}
+{{- end}}
+{{- $sel := eq .ID $.Selected}}
+{{- $unseen := and (not .ViewedAt) (not $sel)}}
+<a class="entry k-{{.Kind}}{{if $sel}} sel{{end}}{{if $unseen}} unseen{{end}}"{{if $sel}} aria-current="page"{{end}}
    href="/i/{{.ID}}" hx-get="/i/{{.ID}}" hx-target="#viewer" hx-push-url="true">
   <span class="t">{{.Title}}</span>
-  <span class="m"><span class="kind">{{kindLabel .}}</span>{{with .Project}}<span class="proj">{{.}}</span>{{end}}{{if .Updated}}<span class="ver" title="aggiornato il {{clock .Active}}">v{{.Rev}}</span>{{end}}<time datetime="{{iso .Active}}" title="{{if .Updated}}aggiornato il {{clock .Active}}, creato il {{clock .CreatedAt}}{{else}}{{clock .CreatedAt}}{{end}}">{{ago .Active}}</time></span>
+  <span class="m"><span class="id" title="{{.ID}}">{{slice .ID 16}}</span><span class="kind">{{kindLabel .}}</span>{{with .Project}}<span class="proj">{{.}}</span>{{end}}{{if .Updated}}<span class="ver" title="aggiornato il {{clock .Active}}">v{{.Rev}}</span>{{end}}{{if $unseen}}<span class="flag">nuovo</span>{{end}}<time datetime="{{iso .Active}}" title="{{if .Updated}}aggiornato il {{clock .Active}}, creato il {{clock .CreatedAt}}{{else}}{{clock .CreatedAt}}{{end}}">{{ago .Active}}</time></span>
 </a>
 {{- else}}
 <p class="none">nessun elemento</p>

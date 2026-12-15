@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
 <title>viewfinder</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='3.5' width='13' height='9' rx='1.5' fill='none' stroke='%23e0a84a'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%23e0a84a'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='3.5' width='13' height='9' rx='1.5' fill='none' stroke='%23e8be45'/%3E%3Ccircle cx='8' cy='8' r='2' fill='%23e8be45'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/fonts/chivo-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css?v={{.Version}}">
 <link rel="stylesheet" href="/static/chroma.css?v={{.Version}}">
 <script src="/static/htmx.min.js?v={{.Version}}"></script>
@@ -18,10 +19,10 @@
     <span class="brand">viewfinder</span>
     <span class="tools">
       <button id="notify" type="button" class="btn" hidden title="Attiva le notifiche del browser">notifiche</button>
-      <button id="follow" type="button" class="btn toggle on" aria-pressed="true">segui</button>
+      <button id="follow" type="button" class="btn toggle on" aria-pressed="true"><i class="lamp" aria-hidden="true"></i>segui</button>
     </span>
   </header>
-  <nav id="list"
+  <nav id="list" aria-label="Elementi ricevuti"
        hx-get="/list"
        hx-trigger="sse:added[!vf.following], sse:updated[!vf.following], sse:deleted, vf:refresh, every 60s"
        hx-vals="js:{sel: vf.current(), follow: vf.following ? 1 : 0}">
@@ -29,6 +30,7 @@
   </nav>
 </aside>
 <main id="viewer">{{template "viewer" .}}</main>
+<div id="announce" class="sr-only" aria-live="polite"></div>
 <div id="follower" hidden hx-get="/latest" hx-trigger="sse:added[vf.following], sse:updated[vf.following], vf:jump" hx-target="#viewer"></div>
 </body>
 </html>

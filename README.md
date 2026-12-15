@@ -105,7 +105,7 @@ Environment:
   URL (`/i/<id>`), a link to the raw file, a download link and a delete button.
 - **segui** ("follow", on by default): every new or updated item is shown as soon as it arrives, even
   if you were looking at an older one. Only its button turns it off; while off, new and updated items
-  move to the top of the list with a dot until you open them. Turning it back on jumps to the newest.
+  move to the top of the list marked "nuovo" until you open them. Turning it back on jumps to the newest.
 - Updated items carry a `v2`, `v3`… label in the list and "aggiornato" ("updated") with the time in
   the header. If the item on screen is updated, it reloads in place.
 - The tab title counts items that arrived while you weren't looking; the **notifiche** button enables
@@ -145,7 +145,7 @@ the directory; `status` uses it when the server is down.
   `Content-Security-Policy: sandbox`, so an HTML or SVG file opened on its own does not run with
   viewfinder's origin.
 
-More in [docs/design.md](docs/design.md).
+More in [docs/design.md](docs/design.md); the visual system (colours, type, components) is in [docs/visual-design.md](docs/visual-design.md).
 
 ## Development
 
@@ -162,3 +162,5 @@ Dependencies: [goldmark](https://github.com/yuin/goldmark) and
 ## License
 
 [MIT](LICENSE)
+
+The bundled Chivo and Chivo Mono fonts (`web/static/fonts/`) are under the SIL Open Font License 1.1; their license texts sit next to them.
