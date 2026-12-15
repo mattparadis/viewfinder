@@ -1,0 +1,61 @@
+{{define "viewer"}}
+{{- with .Item}}
+<article class="item" data-id="{{.ID}}"
+         hx-get="/i/{{.ID}}/gone" hx-trigger="sse:deleted" hx-vals="js:{follow: vf.following ? 1 : 0}"
+         hx-target="#viewer">
+  <header class="head">
+    <div class="row">
+      <h1 title="{{.Title}}">{{.Title}}</h1>
+      <span class="actions">
+        <a class="btn" href="/raw/{{.ID}}" target="_blank" rel="noopener">grezzo</a>
+        <a class="btn" href="/raw/{{.ID}}?dl=1">scarica</a>
+        <button class="btn danger" type="button" hx-delete="/api/items/{{.ID}}" hx-swap="none"
+                hx-confirm="Eliminare «{{.Title}}»?">elimina</button>
+      </span>
+    </div>
+    <div class="sub">
+      {{with .Project}}<span>{{.}}</span>{{end}}
+      {{with .Host}}<span>{{.}}</span>{{end}}
+      <span><time datetime="{{iso .CreatedAt}}">{{clock .CreatedAt}}</time></span>
+      <span>{{.Filename}}</span>
+      <span>{{size .Size}}</span>
+    </div>
+    {{with .Note}}<p class="note">{{.}}</p>{{end}}
+  </header>
+  <div class="stage stage-{{.Kind}}">
+  {{- if eq .Kind "image"}}
+    <img src="/raw/{{.ID}}" alt="{{.Title}}">
+  {{- else if eq .Kind "video"}}
+    <video src="/raw/{{.ID}}" controls autoplay muted playsinline></video>
+  {{- else if eq .Kind "audio"}}
+    <audio src="/raw/{{.ID}}" controls></audio>
+  {{- else if eq .Kind "pdf"}}
+    <iframe src="/raw/{{.ID}}" title="{{.Title}}"></iframe>
+  {{- else if eq .Kind "html"}}
+    <iframe src="/raw/{{.ID}}" sandbox="allow-scripts" title="{{.Title}}"></iframe>
+  {{- else if .Body.HTML}}
+    {{- if .Body.Truncated}}<p class="warn">File lungo: mostrati solo i primi 2 MB. <a href="/raw/{{.ID}}" target="_blank" rel="noopener">Apri il file intero</a>.</p>{{end}}
+    <div class="text">{{.Body.HTML}}</div>
+  {{- else if .RenderErr}}
+    <p class="warn">Impossibile mostrare il file: {{.RenderErr}}</p>
+  {{- else}}
+    <div class="download">
+      <p>Questo tipo di file non si può mostrare qui.</p>
+      <a class="btn" href="/raw/{{.ID}}?dl=1">scarica {{.Filename}}</a>
+    </div>
+  {{- end}}
+  </div>
+</article>
+{{- else}}
+<div class="empty">
+  {{- if .Gone}}
+  <p>Elemento eliminato.</p>
+  {{- else if .NotFound}}
+  <p>Elemento non trovato.</p>
+  {{- else}}
+  <p>Ancora niente da vedere.</p>
+  <p class="hint"><code>viewfinder push file.png --title "cosa è"</code></p>
+  {{- end}}
+</div>
+{{- end}}
+{{end}}

@@ -1,0 +1,420 @@
+// Package store keeps pushed items on disk: one directory per item, holding the file and meta.json.
+// The filesystem is the only source of truth; nothing is cached in memory.
+package store
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode"
+
+	"github.com/mattparadis/viewfinder/internal/media"
+)
+
+const (
+	metaName = "meta.json"
+	tmpDir   = ".tmp"
+	idLayout = "20060102-150405"
+)
+
+var (
+	ErrNotFound = errors.New("elemento non trovato")
+	ErrTooLarge = errors.New("file troppo grande")
+
+	idRE = regexp.MustCompile(`^\d{8}-\d{6}-[0-9a-f]{4}$`)
+)
+
+// Meta is what meta.json holds.
+type Meta struct {
+	ID        string     `json:"id"`
+	Title     string     `json:"title"`
+	Note      string     `json:"note,omitempty"`
+	Filename  string     `json:"filename"`
+	Mime      string     `json:"mime"`
+	Size      int64      `json:"size"`
+	Project   string     `json:"project,omitempty"`
+	Host      string     `json:"host,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+	ViewedAt  *time.Time `json:"viewed_at,omitempty"`
+}
+
+// Kind is how the item is rendered.
+func (m Meta) Kind() media.Kind { return media.KindOf(m.Filename, m.Mime) }
+
+// Store is a data directory.
+type Store struct {
+	dir string
+	now func() time.Time
+	mu  sync.Mutex // serializes writes to meta.json and directory moves
+}
+
+// Open creates the data directory if needed and removes leftovers of interrupted uploads.
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(filepath.Join(dir, tmpDir), 0o755); err != nil {
+		return nil, err
+	}
+	entries, _ := os.ReadDir(filepath.Join(dir, tmpDir))
+	for _, e := range entries {
+		os.RemoveAll(filepath.Join(dir, tmpDir, e.Name()))
+	}
+	return &Store{dir: dir, now: time.Now}, nil
+}
+
+// SetClock replaces the clock; for tests.
+func (s *Store) SetClock(now func() time.Time) { s.now = now }
+
+// Dir is the data directory.
+func (s *Store) Dir() string { return s.dir }
+
+// ValidID reports whether id has the shape of an item id (and so is safe as a path element).
+func ValidID(id string) bool { return idRE.MatchString(id) }
+
+// Staged is an uploaded file written to a temporary directory, not yet visible.
+type Staged struct {
+	s        *Store
+	dir      string
+	filename string
+	size     int64
+	head     []byte
+}
+
+// Stage copies r to a temporary directory, failing with ErrTooLarge past max bytes (0 = no limit).
+func (s *Store) Stage(filename string, r io.Reader, max int64) (*Staged, error) {
+	filename = SanitizeFilename(filename)
+	dir, err := os.MkdirTemp(filepath.Join(s.dir, tmpDir), "up-")
+	if err != nil {
+		return nil, err
+	}
+	st := &Staged{s: s, dir: dir, filename: filename}
+	f, err := os.OpenFile(filepath.Join(dir, filename), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		st.Abort()
+		return nil, err
+	}
+	src := r
+	if max > 0 {
+		src = io.LimitReader(r, max+1)
+	}
+	hw := &headWriter{}
+	n, err := io.Copy(io.MultiWriter(f, hw), src)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil && max > 0 && n > max {
+		err = ErrTooLarge
+	}
+	if err != nil {
+		st.Abort()
+		return nil, err
+	}
+	st.size, st.head = n, hw.buf
+	return st, nil
+}
+
+// Abort discards the staged file.
+func (st *Staged) Abort() { os.RemoveAll(st.dir) }
+
+// Commit writes meta.json and makes the item visible. Title defaults to the file name.
+func (st *Staged) Commit(m Meta) (Meta, error) {
+	s := st.s
+	m.Filename = st.filename
+	m.Size = st.size
+	m.Mime = media.DetectMime(st.filename, st.head)
+	m.CreatedAt = s.now()
+	m.ViewedAt = nil
+	if strings.TrimSpace(m.Title) == "" {
+		m.Title = st.filename
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for range 100 {
+		m.ID = newID(m.CreatedAt)
+		if err := writeMeta(st.dir, m); err != nil {
+			st.Abort()
+			return Meta{}, err
+		}
+		err := os.Rename(st.dir, filepath.Join(s.dir, m.ID))
+		if err == nil {
+			return m, nil
+		}
+		if !errors.Is(err, os.ErrExist) && !isNotEmpty(err) {
+			st.Abort()
+			return Meta{}, err
+		}
+	}
+	st.Abort()
+	return Meta{}, errors.New("impossibile generare un id univoco")
+}
+
+// Add stages and commits in one step.
+func (s *Store) Add(m Meta, r io.Reader, max int64) (Meta, error) {
+	st, err := s.Stage(m.Filename, r, max)
+	if err != nil {
+		return Meta{}, err
+	}
+	return st.Commit(m)
+}
+
+// List returns all items, newest first. Directories with an unreadable meta.json are skipped.
+func (s *Store) List() ([]Meta, error) {
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]Meta, 0, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() || !ValidID(e.Name()) {
+			continue
+		}
+		m, err := readMeta(filepath.Join(s.dir, e.Name()))
+		if err != nil || m.ID != e.Name() {
+			continue
+		}
+		items = append(items, m)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		if !items[i].CreatedAt.Equal(items[j].CreatedAt) {
+			return items[i].CreatedAt.After(items[j].CreatedAt)
+		}
+		return items[i].ID > items[j].ID
+	})
+	return items, nil
+}
+
+// Latest returns the newest item, or ErrNotFound when the store is empty.
+func (s *Store) Latest() (Meta, error) {
+	items, err := s.List()
+	if err != nil {
+		return Meta{}, err
+	}
+	if len(items) == 0 {
+		return Meta{}, ErrNotFound
+	}
+	return items[0], nil
+}
+
+// Get returns one item.
+func (s *Store) Get(id string) (Meta, error) {
+	if !ValidID(id) {
+		return Meta{}, ErrNotFound
+	}
+	m, err := readMeta(filepath.Join(s.dir, id))
+	if errors.Is(err, os.ErrNotExist) {
+		return Meta{}, ErrNotFound
+	}
+	return m, err
+}
+
+// Path is where the item's file lives.
+func (s *Store) Path(m Meta) string { return filepath.Join(s.dir, m.ID, m.Filename) }
+
+// MarkViewed sets viewed_at the first time an item is shown.
+func (s *Store) MarkViewed(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m, err := s.Get(id)
+	if err != nil || m.ViewedAt != nil {
+		return err
+	}
+	now := s.now()
+	m.ViewedAt = &now
+	return writeMeta(filepath.Join(s.dir, id), m)
+}
+
+// Delete removes items by id and returns those actually removed.
+func (s *Store) Delete(ids ...string) ([]Meta, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var removed []Meta
+	for _, id := range ids {
+		m, err := s.Get(id)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return removed, err
+		}
+		if err := s.remove(id); err != nil {
+			return removed, err
+		}
+		removed = append(removed, m)
+	}
+	return removed, nil
+}
+
+// remove moves the directory out of sight first, so a half-deleted item never shows up in List.
+func (s *Store) remove(id string) error {
+	trash := filepath.Join(s.dir, tmpDir, "rm-"+id)
+	if err := os.Rename(filepath.Join(s.dir, id), trash); err != nil {
+		return err
+	}
+	return os.RemoveAll(trash)
+}
+
+// Older returns the items created at or before cutoff.
+func (s *Store) Older(cutoff time.Time) ([]Meta, error) {
+	items, err := s.List()
+	if err != nil {
+		return nil, err
+	}
+	var old []Meta
+	for _, m := range items {
+		if !m.CreatedAt.After(cutoff) {
+			old = append(old, m)
+		}
+	}
+	return old, nil
+}
+
+// Prune deletes the items created at or before cutoff. With dryRun it only reports them.
+func (s *Store) Prune(cutoff time.Time, dryRun bool) ([]Meta, error) {
+	old, err := s.Older(cutoff)
+	if err != nil || dryRun {
+		return old, err
+	}
+	ids := make([]string, len(old))
+	for i, m := range old {
+		ids[i] = m.ID
+	}
+	return s.Delete(ids...)
+}
+
+// Expire deletes the items older than keep; keep <= 0 disables it.
+func (s *Store) Expire(keep time.Duration) ([]Meta, error) {
+	if keep <= 0 {
+		return nil, nil
+	}
+	return s.Prune(s.now().Add(-keep), false)
+}
+
+// KindStats is the count and size of items of one kind.
+type KindStats struct {
+	Kind  media.Kind `json:"kind"`
+	Count int        `json:"count"`
+	Bytes int64      `json:"bytes"`
+}
+
+// Stats summarizes the store.
+type Stats struct {
+	Count  int         `json:"count"`
+	Bytes  int64       `json:"bytes"`
+	Oldest *Meta       `json:"oldest,omitempty"`
+	Newest *Meta       `json:"newest,omitempty"`
+	Kinds  []KindStats `json:"kinds"`
+}
+
+// Summarize computes Stats for a list of items (newest first, as List returns them).
+func Summarize(items []Meta) Stats {
+	st := Stats{Count: len(items), Kinds: []KindStats{}}
+	if len(items) > 0 {
+		newest, oldest := items[0], items[len(items)-1]
+		st.Newest, st.Oldest = &newest, &oldest
+	}
+	byKind := map[media.Kind]*KindStats{}
+	for _, m := range items {
+		st.Bytes += m.Size
+		k := m.Kind()
+		if byKind[k] == nil {
+			byKind[k] = &KindStats{Kind: k}
+		}
+		byKind[k].Count++
+		byKind[k].Bytes += m.Size
+	}
+	for _, k := range media.Kinds {
+		if ks := byKind[k]; ks != nil {
+			st.Kinds = append(st.Kinds, *ks)
+		}
+	}
+	return st
+}
+
+// Stats summarizes the whole store.
+func (s *Store) Stats() (Stats, error) {
+	items, err := s.List()
+	if err != nil {
+		return Stats{}, err
+	}
+	return Summarize(items), nil
+}
+
+// SanitizeFilename keeps only the base name, without control characters, and never meta.json.
+func SanitizeFilename(name string) string {
+	name = filepath.Base(strings.ReplaceAll(name, `\`, "/"))
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == '/' {
+			return -1
+		}
+		return r
+	}, name)
+	name = strings.TrimSpace(name)
+	switch name {
+	case "", ".", "..":
+		return "file"
+	case metaName:
+		return "_" + metaName
+	}
+	if len(name) > 200 {
+		ext := filepath.Ext(name)
+		if len(ext) > 20 {
+			ext = ""
+		}
+		name = name[:200-len(ext)] + ext
+	}
+	return name
+}
+
+func newID(t time.Time) string {
+	var b [2]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	return t.UTC().Format(idLayout) + "-" + hex.EncodeToString(b[:])
+}
+
+func readMeta(dir string) (Meta, error) {
+	data, err := os.ReadFile(filepath.Join(dir, metaName))
+	if err != nil {
+		return Meta{}, err
+	}
+	var m Meta
+	if err := json.Unmarshal(data, &m); err != nil {
+		return Meta{}, fmt.Errorf("%s: %w", dir, err)
+	}
+	return m, nil
+}
+
+// writeMeta replaces meta.json atomically.
+func writeMeta(dir string, m Meta) error {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := filepath.Join(dir, metaName+".tmp")
+	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, filepath.Join(dir, metaName))
+}
+
+func isNotEmpty(err error) bool { return errors.Is(err, syscall.ENOTEMPTY) }
+
+// headWriter keeps the first 512 bytes written, for content sniffing.
+type headWriter struct{ buf []byte }
+
+func (h *headWriter) Write(p []byte) (int, error) {
+	if room := 512 - len(h.buf); room > 0 {
+		h.buf = append(h.buf, p[:min(room, len(p))]...)
+	}
+	return len(p), nil
+}

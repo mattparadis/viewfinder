@@ -1,0 +1,153 @@
+# viewfinder
+
+See in your browser the files an AI coding agent (Claude Code, Codex, …) wants to show you but that a
+terminal can't display: images, video, audio, PDF, HTML, markdown, code, text.
+
+The agent runs `viewfinder push chart.png --title "p95 latency"`, and the page you keep open in the
+browser shows it right away, without reloading. A single binary is both the server and the CLI.
+
+It is meant for a machine you reach over SSH: the server listens on localhost only, and you expose it
+to your own devices with [Tailscale](https://tailscale.com/) (or any reverse proxy you like).
+
+## Install
+
+Requires Go ≥ 1.25. The binary is self-contained: templates and assets are embedded.
+
+```sh
+go install github.com/mattparadis/viewfinder@latest
+# or, from a clone:
+make install            # → ~/.local/bin/viewfinder
+make install-service    # systemd user unit, enabled and started
+```
+
+Tell the server the URL you open the page with, so that `push` prints clickable links:
+
+```sh
+systemctl --user edit viewfinder
+# [Service]
+# Environment=VIEWFINDER_PUBLIC_URL=https://<machine>.<tailnet>.ts.net:8443
+systemctl --user restart viewfinder
+```
+
+If you only reach the machine over SSH, keep user services running after you log out:
+`loginctl enable-linger $USER` (once).
+
+Upgrading: `make install` (restarts the service if it is running).
+
+## Expose it with Tailscale
+
+The server listens **only** on `127.0.0.1` and refuses any other address; exposing it is
+Tailscale's job:
+
+```sh
+tailscale serve --bg --https=8443 http://127.0.0.1:8790
+```
+
+The page is then at `https://<machine>.<tailnet>.ts.net:8443`, reachable from your tailnet only.
+Browser notifications work because it is HTTPS. Use `--https=443` if that port is free.
+
+## For your agents
+
+Paste this into the agents' `CLAUDE.md` / `AGENTS.md`:
+
+```markdown
+## Showing me files
+
+To show me a file I can't see from the terminal (images, video, PDF, HTML), run
+`viewfinder push <file> --title "<what it is>"`. Add `--note "..."` for a comment.
+For generated output: `command | viewfinder push - --name result.json --title "..."`.
+```
+
+Sandboxed agents (Codex, Claude Code with the sandbox on) must be allowed to reach
+`127.0.0.1:8790`: if `push` says the server is not answering, check the sandbox network rules.
+
+## Commands
+
+```
+viewfinder serve  [--addr 127.0.0.1:8790] [--keep 168h] [--data DIR] [--public-url URL] [--max-upload 1GiB]
+viewfinder push   FILE [--title "..."] [--note "..."]      FILE = - reads stdin (needs --name file.ext)
+viewfinder ls     [-n 20]
+viewfinder status
+viewfinder prune  [-d N] [-n|--dry-run] [-y]
+viewfinder rm     ID...
+viewfinder version
+```
+
+- `push` stores with the item its title (default: the file name), the note, the project (the name of
+  the directory it was run from, so you know which agent sent it) and the hostname. It prints the
+  item's URL.
+- `prune` without `-d` deletes everything; `-d 2` keeps the last 48 hours. It asks for confirmation
+  showing how many items and how much space it frees (`-y` skips it); `-n` only shows.
+- `ls`, `rm`, `prune` and `status` go through the server, so the open page updates; when the server is
+  down they work directly on the data directory.
+- `--keep` (default 7 days, `0` = never): items older than this are deleted at startup and then hourly.
+
+Environment:
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `VIEWFINDER_URL` | server the CLI talks to | `http://127.0.0.1:8790` |
+| `VIEWFINDER_DATA` | data directory (server, and CLI when the server is down) | `$XDG_DATA_HOME/viewfinder` |
+| `VIEWFINDER_PUBLIC_URL` | default for `--public-url` | — |
+
+## The page
+
+- History on the left (newest first), the selected item large in the middle. Each item has its own
+  URL (`/i/<id>`), a link to the raw file, a download link and a delete button.
+- **segui** ("follow", on by default): every new item is shown as soon as it arrives, even if you were
+  looking at an older one. Only its button turns it off; while off, new items show up in the list
+  with a dot until you open them. Turning it back on jumps to the newest.
+- The tab title counts items that arrived while you weren't looking; the **notifiche** button enables
+  browser notifications.
+
+Rendering by type:
+
+| Type | Shown as |
+|---|---|
+| image | `<img>` |
+| video | `<video controls autoplay muted>`, with seeking (HTTP range requests) |
+| audio | `<audio controls>` |
+| PDF | `<iframe>` (the browser's viewer) |
+| HTML | `<iframe sandbox="allow-scripts">`, without `allow-same-origin` |
+| markdown | GFM (tables, task lists, strikethrough), raw HTML disabled, highlighted code blocks |
+| code, JSON, diff | highlighted with chroma |
+| other text | plain `<pre>` |
+| anything else | download link |
+
+Text files over 2 MB are shown truncated, with a link to the whole file.
+
+The interface is in Italian.
+
+## Data
+
+One directory per item in `~/.local/share/viewfinder/<id>/`, holding the file and a `meta.json`.
+Ids sort by time (`20261215-143205-a3f9`, UTC). `server.json` describes the last server started on
+the directory; `status` uses it when the server is down.
+
+## Security
+
+- Listens on loopback only; anyone who can reach the page (your tailnet) can view, push and delete.
+- The server serves only files uploaded with `push`, looked up by id: never paths on disk.
+- State-changing requests (push, delete, prune) coming from a browser on another origin are
+  rejected, so an uploaded HTML page cannot use the API.
+- Raw files are served with `X-Content-Type-Options: nosniff` and (except PDFs)
+  `Content-Security-Policy: sandbox`, so an HTML or SVG file opened on its own does not run with
+  viewfinder's origin.
+
+More in [docs/design.md](docs/design.md).
+
+## Development
+
+```sh
+make test   # go test ./...
+make vet
+make build
+```
+
+Dependencies: [goldmark](https://github.com/yuin/goldmark) and
+[chroma](https://github.com/alecthomas/chroma). [htmx](https://htmx.org/) 2.0.11 and its SSE extension
+2.2.4 are vendored in `web/static/`. No JavaScript build step.
+
+## License
+
+[MIT](LICENSE)

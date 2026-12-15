@@ -1,0 +1,13 @@
+[Unit]
+Description=viewfinder: show in the browser the files your agents push
+After=network.target
+
+[Service]
+ExecStart=%h/.local/bin/viewfinder serve
+Restart=on-failure
+# The URL you open the page with, used in the links printed by `viewfinder push`.
+# Better set it with `systemctl --user edit viewfinder` than here.
+#Environment=VIEWFINDER_PUBLIC_URL=https://HOST.TAILNET.ts.net:8443
+
+[Install]
+WantedBy=default.target
