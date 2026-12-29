@@ -168,6 +168,47 @@
     );
   });
 
+  // --- list drawer (phones and upright tablets) ----------------------------
+  // In the narrow layout the list is a drawer: the button opens it, picking an item, tapping
+  // outside or Escape closes it. The button counts the unseen items it hides.
+
+  function setList(open) {
+    var btn = document.getElementById("listbtn");
+    document.body.classList.toggle("list-open", open);
+    if (btn) btn.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+
+  function updateCount() {
+    var badge = document.querySelector("#listbtn .count");
+    if (!badge) return;
+    var n = document.querySelectorAll("#list .entry.unseen").length;
+    badge.hidden = n === 0;
+    badge.textContent = n;
+  }
+  document.addEventListener("DOMContentLoaded", updateCount);
+  document.addEventListener("htmx:afterSettle", updateCount);
+  document.addEventListener("htmx:oobAfterSwap", updateCount);
+
+  document.addEventListener("click", function (e) {
+    if (!e.target.closest) return;
+    if (e.target.closest("#listbtn")) {
+      setList(!document.body.classList.contains("list-open"));
+      return;
+    }
+    if (!document.body.classList.contains("list-open")) return;
+    if (e.target.closest("#list .entry")) {
+      setList(false); // htmx still loads the item
+    } else if (!e.target.closest("#list, .bar")) {
+      e.preventDefault(); // a tap on the dimmed page only closes the drawer
+      e.stopPropagation();
+      setList(false);
+    }
+  }, true);
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && document.body.classList.contains("list-open")) setList(false);
+  });
+
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden && unseen) {
       unseen = 0;

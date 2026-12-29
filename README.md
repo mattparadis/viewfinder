@@ -116,6 +116,8 @@ Environment:
   the header. If the item on screen is updated, it reloads in place.
 - The tab title counts items that arrived while you weren't looking; the **notifiche** button enables
   browser notifications.
+- On a phone, or a tablet held upright, the item takes the whole screen and the list opens from the
+  **elenco** ("list") button, which counts the items you haven't seen yet.
 
 Rendering by type:
 

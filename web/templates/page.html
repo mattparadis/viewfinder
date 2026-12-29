@@ -16,7 +16,10 @@
 <body hx-ext="sse" sse-connect="/events">
 <aside class="side">
   <header class="bar">
-    <span class="brand"><img src="/static/logo.svg" alt="" width="22" height="22">viewfinder</span>
+    <button id="listbtn" type="button" class="btn listbtn" aria-controls="list" aria-expanded="false">
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M2.5 8h11M2.5 12h11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>elenco<span class="count" hidden></span>
+    </button>
+    <span class="brand"><img src="/static/logo.svg" alt="" width="22" height="22"><span class="name">viewfinder</span></span>
     <span class="tools">
       <button id="notify" type="button" class="btn" hidden title="Attiva le notifiche del browser">notifiche</button>
       <button id="follow" type="button" class="btn toggle on" aria-pressed="true"><i class="lamp" aria-hidden="true"></i>segui</button>

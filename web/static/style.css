@@ -471,10 +471,75 @@ code, pre { font-family: var(--mono); }
   font-size: 13px;
 }
 
-@media (max-width: 800px) {
-  body { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; }
-  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+/* the list button and its unseen count exist only in the narrow layout */
+.listbtn { display: none; }
+
+.count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--signal);
+  color: var(--signal-ink);
+  font: 500 11px/18px var(--mono);
+  text-align: center;
+}
+
+/* Phones, and tablets held upright: the file takes the whole screen and the list becomes a
+   drawer that slides in from the left over it. */
+@media (max-width: 800px), (max-width: 1180px) and (orientation: portrait) {
+  :root { --bar-h: 56px; }
+  body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .side { min-height: 0; border-right: 0; border-bottom: 1px solid var(--line); }
+  .bar { height: var(--bar-h); padding: 0 10px; border-bottom: 0; }
+  .bar .brand { margin-right: auto; }
+  .listbtn { display: inline-flex; }
+
+  #list {
+    position: fixed;
+    z-index: 20;
+    top: calc(var(--bar-h) + 1px);
+    left: 0;
+    bottom: 0;
+    width: min(380px, 88vw);
+    padding-top: 6px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    box-shadow: 16px 0 40px -16px rgba(0, 0, 0, .8);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1), visibility 0s .24s;
+  }
+  body.list-open #list {
+    transform: none;
+    visibility: visible;
+    transition: transform .24s cubic-bezier(.2, .8, .2, 1);
+  }
+  body.list-open #viewer::after {
+    content: "";
+    position: fixed;
+    z-index: 10;
+    inset: calc(var(--bar-h) + 1px) 0 0 0;
+    background: rgba(0, 0, 0, .55);
+  }
+
   .head { padding: 16px 18px 14px; }
   .head .row { flex-wrap: wrap; gap: 10px; }
-  .head h1 { flex-basis: 100%; font-size: 22px; white-space: normal; }
+  .head h1 { flex-basis: 100%; font-size: 24px; white-space: normal; }
+  .sub { gap: 2px 18px; margin-top: 10px; }
+  .stage-image, .stage-video { padding: 12px; }
+  .md { padding: 24px 20px 64px; }
+}
+
+@media (max-width: 480px) {
+  .brand .name { display: none; }
+}
+
+/* fingers need bigger targets than a mouse */
+@media (pointer: coarse) {
+  .btn { height: 40px; }
+  .entry { padding-top: 12px; padding-bottom: 13px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #list, body.list-open #list { transition: none; }
 }

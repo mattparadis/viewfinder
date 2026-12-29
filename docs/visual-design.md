@@ -190,7 +190,7 @@ A graphite ramp on near-black, a calibration set of mid-saturation kind hues, an
 **Mono Font:** Chivo Mono (variable), fallback ui-monospace, JetBrains Mono, Menlo. Reserved for data and source code.
 
 ### Hierarchy
-- **Display** (330, 30px, 1.15, -0.012em): the item title in the head, single line with ellipsis. Markdown h1 uses the same voice at 32px. Drops to 22px and wraps under 800px.
+- **Display** (330, 30px, 1.15, -0.012em): the item title in the head, single line with ellipsis. Markdown h1 uses the same voice at 32px. Drops to 24px and wraps in the narrow layout.
 - **Brand** (300, 18px, 1, 0.005em): the lowercase "viewfinder" wordmark in the sidebar bar, 9px after the logo.
 - **Empty statement** (300, 24px, 1.3): the one-line message of the empty, deleted and not-found states, in Soft.
 - **Headline** (450, 21px, 1.2): markdown h2, with a 1px Line rule under it.
@@ -210,7 +210,7 @@ A graphite ramp on near-black, a calibration set of mid-saturation kind hues, an
 
 A fixed two-column grid: a 320px sidebar and a fluid viewer filling the rest of the viewport (`body` does not scroll; the list and the stage scroll independently). The sidebar is a 60px bar (logo and wordmark left, "notifiche" and "segui" right) over the scrolling list. The viewer is a head (title row with actions right, a wrapping row of labelled data fields with 26px column gap, then the optional note at max 75ch) above the stage, which takes all remaining height and centres the file. Images and video get 24px of padding and fit with `object-fit: contain`; PDF and HTML iframes stretch edge to edge; code and text fill the stage from the top; markdown centres in a 68ch column with 36px/40px padding.
 
-Spacing rhythm is small and dense: 4, 6, 8, 10, 12, 16, 24 and 32px recur; head padding is 22px 32px 18px. One breakpoint at 800px stacks the layout (list 40vh on top, viewer below), reduces head padding to 16px 18px 14px and lets the title wrap. Desktop is the real context.
+Spacing rhythm is small and dense: 4, 6, 8, 10, 12, 16, 24 and 32px recur; head padding is 22px 32px 18px. The narrow layout (under 800px, or up to 1180px held upright: phones and portrait tablets) gives the item the whole screen: the bar stays on top with an **elenco** button carrying a yellow count of unseen items, and the list becomes a drawer (min(380px, 88vw)) that slides in from the left over a dimmed page. Picking an item, tapping outside or Escape closes it. Head padding drops to 16px 18px 14px and the title wraps; under 480px the wordmark hides and only the logo stays. On coarse pointers buttons grow to 40px. Desktop is the real context.
 
 ## Elevation & Depth
 
