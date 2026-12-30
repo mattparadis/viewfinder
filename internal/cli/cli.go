@@ -36,6 +36,9 @@ Uso:
   viewfinder push   FILE [--title "..."] [--note "..."] [--new | --update ID]
                     stesso nome di file (e progetto) = aggiorna l'elemento; FILE = - legge da stdin (con --name)
   viewfinder ls     [-n 20]
+  viewfinder notes  ID [--all] [--json]
+                    i commenti scritti nella pagina su un elemento (senza --all solo quelli aperti)
+  viewfinder notes  resolve|reopen ID COMMENTO...
   viewfinder status
   viewfinder prune  [-d N] [-n|--dry-run] [-y]
   viewfinder rm     ID...
@@ -67,6 +70,7 @@ func (a *App) Run(args []string) int {
 		"serve":   a.serve,
 		"push":    a.push,
 		"ls":      a.ls,
+		"notes":   a.notes,
 		"status":  a.status,
 		"prune":   a.prune,
 		"rm":      a.rm,
@@ -275,6 +279,10 @@ func (a *App) push(args []string) error {
 		}
 		fmt.Fprintf(a.Stderr, "aggiornato l'elemento esistente %s (%s): ora è alla v%d; usa --new per un elemento separato\n", item.ID, how, item.Rev())
 	}
+	if item.OpenNotes > 0 {
+		fmt.Fprintf(a.Stderr, "ha %s: leggi con `viewfinder notes %s`, chiudi quelli sistemati con `viewfinder notes resolve %s COMMENTO...`\n",
+			plural(item.OpenNotes, "commento aperto", "commenti aperti"), item.ID, item.ID)
+	}
 	return nil
 }
 
@@ -319,6 +327,9 @@ func (a *App) ls(args []string) error {
 		title := it.Title
 		if it.Updated() {
 			title += fmt.Sprintf("  (v%d)", it.Rev())
+		}
+		if it.OpenNotes > 0 {
+			title += fmt.Sprintf("  [%s]", plural(it.OpenNotes, "commento aperto", "commenti aperti"))
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", it.ID, format.Ago(it.Active(), now), dash(it.Project), title)
 	}

@@ -54,6 +54,27 @@ func NewPruneResult(items []store.Meta) PruneResult {
 	return PruneResult{Count: len(items), Bytes: store.Summarize(items).Bytes, Items: items}
 }
 
+// Notes is the answer of GET /api/items/{id}/notes.
+type Notes struct {
+	Item     string       `json:"item"`
+	Title    string       `json:"title"`
+	Filename string       `json:"filename"`
+	Rev      int          `json:"rev"`  // current version of the item
+	Open     int          `json:"open"` // open notes, whatever Notes is filtered to
+	Notes    []store.Note `json:"notes"`
+}
+
+// NewNotes puts together an item and its notes.
+func NewNotes(m store.Meta, notes []store.Note) Notes {
+	return Notes{Item: m.ID, Title: m.Title, Filename: m.Filename, Rev: m.Rev(), Open: store.CountOpen(notes), Notes: notes}
+}
+
+// NotesEvent is the data of the "notes" Server-Sent Event.
+type NotesEvent struct {
+	ID   string `json:"id"` // item
+	Open int    `json:"open"`
+}
+
 // Error is the body of every non-2xx JSON response.
 type Error struct {
 	Error string `json:"error"`

@@ -50,6 +50,9 @@
   --signal: #e8be45;
   --signal-ink: #15130b;
   --danger: #ec6a55;
+  /* the human's pencil: notes, and nothing else */
+  --pen: #7cc4ea;
+  --pen-ink: #071722;
   /* calibration chips, one per kind */
   --chip-image: #d9583f;
   --chip-video: #5482d6;
@@ -217,6 +220,17 @@ code, pre { font-family: var(--mono); }
   font-weight: 500;
 }
 
+.entry .nn {
+  flex-shrink: 0;
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--pen);
+  color: var(--pen-ink);
+  font-weight: 600;
+  text-align: center;
+}
+
 .entry time { margin-left: auto; flex-shrink: 0; font-variant-numeric: tabular-nums; }
 
 /* the frame on screen: rounded reseau corner marks around it */
@@ -355,6 +369,7 @@ code, pre { font-family: var(--mono); }
   align-items: center;
   justify-content: center;
   overflow: auto;
+  position: relative;
 }
 
 .stage-image, .stage-video { padding: 24px; }
@@ -435,6 +450,132 @@ code, pre { font-family: var(--mono); }
 .md hr { border: 0; border-top: 1px solid var(--line); }
 .md li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.3em; }
 .md input[type=checkbox] { accent-color: var(--white); }
+
+/* --- notes ---------------------------------------------------------------- */
+
+.btn.pen { background: var(--pen); border-color: var(--pen); color: var(--pen-ink); }
+.btn.pen:hover { background: #9bd3f0; }
+.btn.bare { padding: 0 8px; border-color: transparent; background: none; color: var(--soft); }
+.btn.bare:hover { background: var(--raised-2); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.steps { display: flex; }
+.steps[hidden] { display: none; }
+.steps .btn { margin-left: -1px; padding: 0 9px; border-radius: 0; }
+.steps .btn:first-child { margin-left: 0; border-radius: var(--r-btn) 0 0 var(--r-btn); }
+.steps .btn:last-child { border-radius: 0 var(--r-btn) var(--r-btn) 0; }
+.steps .btn:focus-visible, .steps .btn[aria-expanded=true] { position: relative; }
+.steps .btn[aria-expanded=true] { background: var(--raised-2); border-color: var(--pen); }
+.steps b, .notecard .num, .noterow .num { color: var(--pen); font: 600 12px/1 var(--mono); }
+
+/* zero-height, so it adds nothing to the page: its children are placed by notes.js */
+.notelayer { position: absolute; z-index: 5; top: 0; left: 0; width: 100%; height: 0; }
+
+.pin {
+  position: absolute;
+  min-width: 16px;
+  height: 15px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--pen);
+  color: var(--pen-ink);
+  font: 600 10.5px/15px var(--mono);
+  text-align: center;
+  cursor: pointer;
+}
+.pin[hidden] { display: none; }
+.dragging .pin { pointer-events: none; }
+.pin::before { content: ""; position: absolute; inset: -8px; }
+
+.ask { position: absolute; z-index: 2; box-shadow: 0 10px 26px -8px rgba(0, 0, 0, .7); }
+
+.notecard {
+  position: absolute;
+  z-index: 1;
+  width: min(350px, calc(100vw - 24px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--pen);
+  border-radius: var(--r);
+  background: var(--raised);
+  box-shadow: 0 18px 44px -12px rgba(0, 0, 0, .75);
+  font-size: 14.5px;
+}
+.notecard p { margin: 0; overflow-wrap: anywhere; }
+.notecard .top { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; font-size: 12.5px; color: var(--muted); }
+.notecard .body, .noterow .body { white-space: pre-wrap; }
+.notecard .q { margin-bottom: 7px; font-size: 13px; color: var(--soft); }
+.notecard .acts { display: flex; gap: 2px; margin: 6px -8px 0; }
+.notecard.write { padding-bottom: 12px; }
+.notecard.write .acts { gap: 6px; margin: 8px 0 0; }
+.notecard textarea {
+  display: block;
+  width: 100%;
+  min-height: 80px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--ground);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+.notecard textarea::placeholder { color: var(--muted); }
+.notemsg { padding-top: 8px; font-size: 13px; color: var(--signal); }
+.lost { color: var(--signal); }
+
+.tray {
+  flex-shrink: 0;
+  max-height: 36%;
+  overflow: auto;
+  border-top: 1px solid var(--line-2);
+  background: var(--panel);
+}
+.tray[hidden] { display: none; }
+
+.trayhead {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--soft);
+}
+.trayhead span { flex: 1; }
+
+.noterow { display: flex; align-items: center; padding-right: 12px; border-bottom: 1px solid var(--line); }
+.noterow:hover { background: var(--raised); }
+.noterow.on { background: var(--raised-2); }
+.noterow .go {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 22px minmax(120px, 1fr) minmax(200px, 2fr);
+  gap: 3px 16px;
+  align-items: baseline;
+  padding: 11px 12px 11px 20px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.noterow .go:disabled { cursor: default; }
+.noterow .go:focus-visible { outline-offset: -2px; }
+.noterow .q { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
+.noterow.on .q { white-space: normal; color: var(--soft); }
+.noterow .body { overflow-wrap: anywhere; }
+.noterow.done .body { color: var(--muted); text-decoration: line-through; }
+.noterow .acts { display: flex; justify-content: flex-end; width: 232px; flex-shrink: 0; }
 
 /* messages */
 
@@ -524,10 +665,48 @@ code, pre { font-family: var(--mono); }
 
   .head { padding: 16px 18px 14px; }
   .head .row { flex-wrap: wrap; gap: 10px; }
+  .actions { flex-wrap: wrap; flex-shrink: 1; }
   .head h1 { flex-basis: 100%; font-size: 24px; white-space: normal; }
   .sub { gap: 2px 18px; margin-top: 10px; }
   .stage-image, .stage-video { padding: 12px; }
   .md { padding: 24px 20px 64px; }
+}
+
+/* Phones: no room next to the text, so the comment docks below it. Same query in notes.js. */
+@media (max-width: 800px), (max-height: 500px) {
+  .item > .notecard {
+    position: static;
+    flex-shrink: 0;
+    width: auto;
+    max-height: 50%;
+    padding: 12px 18px max(8px, env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .item > .notecard .acts { flex-wrap: wrap; }
+  .item > .notecard .acts [data-step="-1"] { margin-left: auto; }
+  .item > .notecard .q { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .item > .write { max-height: none; }
+  .steps [data-step] { display: none; }
+  .steps #notesbtn { border-radius: var(--r-btn); }
+  .ask { position: fixed; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); height: 44px; padding: 0 22px; font-size: 15px; transform: translateX(-50%); }
+
+  /* writing: with the keyboard open there is room only for the text and the comment */
+  body.noting { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); }
+  body.noting .side, body.noting .head, body.noting .tray { display: none; }
+
+  .noterow { flex-wrap: wrap; padding-bottom: 4px; }
+  .noterow .go { flex-basis: 100%; grid-template-columns: 18px 1fr; padding: 10px 14px 2px; gap: 3px 10px; }
+  .noterow .body { grid-column: 2; }
+  .noterow .acts { width: auto; padding-left: 34px; }
+}
+
+/* a phone on its side: with the keyboard open some 200px are left */
+@media (max-height: 500px) {
+  .item > .write { padding-top: 8px; padding-bottom: 8px; }
+  .item > .write .q { display: none; }
+  .item > .write textarea { min-height: 0; height: 48px; }
 }
 
 @media (max-width: 480px) {
@@ -538,6 +717,8 @@ code, pre { font-family: var(--mono); }
 @media (pointer: coarse) {
   .btn { height: 40px; }
   .entry { padding-top: 12px; padding-bottom: 13px; }
+  .pin::before { inset: -14px; }
+  .notecard textarea { font-size: 16px; } /* iOS zooms into smaller fields */
 }
 
 @media (prefers-reduced-motion: reduce) {

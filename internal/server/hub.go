@@ -4,7 +4,7 @@ import "sync"
 
 // event is one Server-Sent Event.
 type event struct {
-	name string // "added" or "deleted"
+	name string // "added", "updated", "deleted" or "notes"
 	data []byte // JSON, single line
 }
 

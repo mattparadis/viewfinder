@@ -12,6 +12,9 @@
 <script src="/static/htmx.min.js?v={{.Version}}"></script>
 <script src="/static/sse.js?v={{.Version}}"></script>
 <script src="/static/app.js?v={{.Version}}"></script>
+<script src="/static/anchor.js?v={{.Version}}"></script>
+<script src="/static/marks.js?v={{.Version}}"></script>
+<script src="/static/notes.js?v={{.Version}}"></script>
 </head>
 <body hx-ext="sse" sse-connect="/events">
 <aside class="side">
@@ -27,7 +30,7 @@
   </header>
   <nav id="list" aria-label="Elementi ricevuti"
        hx-get="/list"
-       hx-trigger="sse:added[!vf.following], sse:updated[!vf.following], sse:deleted, vf:refresh, every 60s"
+       hx-trigger="sse:added[!vf.following], sse:updated[!vf.following], sse:deleted, sse:notes, vf:refresh, every 60s"
        hx-vals="js:{sel: vf.current(), follow: vf.following ? 1 : 0}">
     {{template "list" .}}
   </nav>

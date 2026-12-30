@@ -1,4 +1,5 @@
-// Package store keeps pushed items on disk: one directory per item, holding the file and meta.json.
+// Package store keeps pushed items on disk: one directory per item, holding the file, meta.json
+// and, when the human commented on it, the notes.
 // The filesystem is the only source of truth; nothing is cached in memory.
 package store
 
@@ -49,6 +50,7 @@ type Meta struct {
 	Version   int        `json:"version,omitempty"`    // 1 for a new item, +1 at every update
 	UpdatedAt *time.Time `json:"updated_at,omitempty"` // last time the file was replaced
 	ViewedAt  *time.Time `json:"viewed_at,omitempty"`
+	OpenNotes int        `json:"open_notes,omitempty"` // copy of the count in the notes file, for the list
 }
 
 // Updated reports whether the file was replaced at least once.
@@ -73,7 +75,7 @@ func (m Meta) Kind() media.Kind { return media.KindOf(m.Filename, m.Mime) }
 type Store struct {
 	dir string
 	now func() time.Time
-	mu  sync.Mutex // serializes writes to meta.json and directory moves
+	mu  sync.Mutex // serializes writes to meta.json and the notes, and directory moves
 }
 
 // Open creates the data directory if needed and removes leftovers of interrupted uploads.
@@ -155,6 +157,7 @@ func (st *Staged) Commit(m Meta) (Meta, error) {
 	m.Version = 1
 	m.UpdatedAt = nil
 	m.ViewedAt = nil
+	m.OpenNotes = 0
 	if strings.TrimSpace(m.Title) == "" {
 		m.Title = st.filename
 	}
@@ -434,7 +437,8 @@ func (s *Store) Stats() (Stats, error) {
 	return Summarize(items), nil
 }
 
-// SanitizeFilename keeps only the base name, without control characters, and never meta.json.
+// SanitizeFilename keeps only the base name, without control characters, and never one of the
+// store's own files.
 func SanitizeFilename(name string) string {
 	name = filepath.Base(strings.ReplaceAll(name, `\`, "/"))
 	name = strings.Map(func(r rune) rune {
@@ -447,8 +451,8 @@ func SanitizeFilename(name string) string {
 	switch name {
 	case "", ".", "..":
 		return "file"
-	case metaName:
-		return "_" + metaName
+	case metaName, metaName + ".tmp", notesName, notesName + ".tmp":
+		return "_" + name
 	}
 	if len(name) > 200 {
 		ext := filepath.Ext(name)
@@ -483,16 +487,19 @@ func readMeta(dir string) (Meta, error) {
 }
 
 // writeMeta replaces meta.json atomically.
-func writeMeta(dir string, m Meta) error {
-	data, err := json.MarshalIndent(m, "", "  ")
+func writeMeta(dir string, m Meta) error { return writeJSON(dir, metaName, m) }
+
+// writeJSON replaces a file atomically.
+func writeJSON(dir, name string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, metaName+".tmp")
+	tmp := filepath.Join(dir, name+".tmp")
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(dir, metaName))
+	return os.Rename(tmp, filepath.Join(dir, name))
 }
 
 func isNotEmpty(err error) bool { return errors.Is(err, syscall.ENOTEMPTY) }

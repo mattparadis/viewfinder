@@ -1,7 +1,7 @@
 {{define "viewer"}}
 {{- with .Item}}
-<article class="item" data-id="{{.ID}}"
-         hx-get="/i/{{.ID}}/check" hx-trigger="sse:deleted, sse:updated[!vf.following]"
+<article class="item" data-id="{{.ID}}" data-rev="{{.Rev}}"{{if .Annotatable}} data-annotatable{{end}}
+         hx-get="/i/{{.ID}}/check" hx-trigger="sse:deleted, sse:updated[!vf.following], vf:check"
          hx-vals="js:{follow: vf.following ? 1 : 0, v: {{.Rev}}}"
          hx-target="#viewer">
   <header class="head">
@@ -12,6 +12,13 @@
         {{- if eq .Kind "image"}}{{$copy = "image"}}{{$label = "copia"}}{{$hint = "Copia l'immagine negli appunti"}}
         {{- else if eq .Kind "video"}}{{$copy = "frame"}}{{$label = "copia fotogramma"}}{{$hint = "Copia come immagine il fotogramma mostrato ora"}}
         {{- else if or (eq .Kind "markdown") (eq .Kind "code") (eq .Kind "text") (eq .Kind "html")}}{{$copy = "text"}}{{$label = "copia"}}{{$hint = "Copia il testo del file"}}
+        {{- end}}
+        {{- if .Annotatable}}
+        <span class="steps" id="notesteps" hidden>
+          <button class="btn" type="button" data-step="-1" aria-label="nota precedente"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="btn" type="button" id="notesbtn" aria-expanded="false" aria-controls="notestray" title="Apri l'elenco delle note">note <b></b></button>
+          <button class="btn" type="button" data-step="1" aria-label="nota successiva"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </span>
         {{- end}}
         <button class="btn copy" type="button" data-copy="{{$copy}}" data-src="{{raw .Meta}}" title="{{$hint}}" hidden>{{$label}}</button>
         <a class="btn" href="{{raw .Meta}}" target="_blank" rel="noopener">grezzo</a>
@@ -42,7 +49,7 @@
   {{- else if eq .Kind "pdf"}}
     <iframe src="{{raw .Meta}}" title="{{.Title}}"></iframe>
   {{- else if eq .Kind "html"}}
-    <iframe src="{{raw .Meta}}" sandbox="allow-scripts" title="{{.Title}}"></iframe>
+    <iframe src="{{annotated .Meta}}" sandbox="allow-scripts" title="{{.Title}}"></iframe>
   {{- else if .Body.HTML}}
     {{- if .Body.Truncated}}<p class="warn">File lungo: mostrati solo i primi 2 MB. <a href="{{raw .Meta}}" target="_blank" rel="noopener">Apri il file intero</a>.</p>{{end}}
     <div class="text">{{.Body.HTML}}</div>
@@ -55,6 +62,9 @@
     </div>
   {{- end}}
   </div>
+  {{- if .Annotatable}}
+  <section class="tray" id="notestray" aria-label="Note" hidden></section>
+  {{- end}}
 </article>
 {{- else}}
 <div class="empty">

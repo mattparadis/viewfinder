@@ -61,6 +61,11 @@ To show me a file I can't see from the terminal (images, video, PDF, HTML), run
 For generated output: `command | viewfinder push - --name result.json --title "..."`.
 Pushing a file with the same name again updates the item I'm looking at: use the same name for a
 new version of the same thing, a different name (or `--new`) for something else.
+
+I can comment on passages of the markdown, HTML, code and text files you push. When I say I left
+comments, read them with `viewfinder notes <id>` (the id is the last part of the URL `push` printed;
+`viewfinder ls` shows which items have open ones). Fix the file, push it again with the same name,
+then close the comments you dealt with: `viewfinder notes resolve <id> <comment>...`.
 ```
 
 Sandboxed agents (Codex, Claude Code with the sandbox on) must be allowed to reach
@@ -73,6 +78,8 @@ viewfinder serve  [--addr 127.0.0.1:8790] [--keep 168h] [--data DIR] [--public-u
 viewfinder push   FILE [--title "..."] [--note "..."] [--new | --update ID]
                   FILE = - reads stdin (needs --name file.ext)
 viewfinder ls     [-n 20]
+viewfinder notes  ID [--all] [--json]
+viewfinder notes  resolve|reopen ID COMMENT...
 viewfinder status
 viewfinder prune  [-d N] [-n|--dry-run] [-y]
 viewfinder rm     ID...
@@ -86,9 +93,13 @@ viewfinder version
   instead of creating a new item: same id and URL, version + 1, title and note kept unless given.
   `--new` always creates a new item; `--update ID` (or the item's URL) replaces that item's file,
   whatever its name. There is no history: the previous version is gone.
+- `notes` prints the open comments you wrote on an item: for each its id, the section, the quoted
+  passage, the comment, and whether it was written on an older version. `--all` includes the resolved
+  ones, `--json` prints JSON. `resolve` and `reopen` take one or more comment ids. ID can be the item's
+  URL. There is no command to write a comment: only you do, in the browser.
 - `prune` without `-d` deletes everything; `-d 2` keeps the last 48 hours. It asks for confirmation
   showing how many items and how much space it frees (`-y` skips it); `-n` only shows.
-- `ls`, `rm`, `prune` and `status` go through the server, so the open page updates; when the server is
+- `ls`, `notes`, `rm`, `prune` and `status` go through the server, so the open page updates; when the server is
   down they work directly on the data directory.
 - `--keep` (default 7 days, `0` = never): items not pushed or updated for longer than this are deleted
   at startup and then hourly.
@@ -114,6 +125,11 @@ Environment:
   move to the top of the list marked "nuovo" until you open them. Turning it back on jumps to the newest.
 - Updated items carry a `v2`, `v3`… label in the list and "aggiornato" ("updated") with the time in
   the header. If the item on screen is updated, it reloads in place.
+- **Notes**: on markdown, HTML, code and text, select a passage and press **annota** ("annotate") to
+  comment on it. A number marks each open note and the comment opens next to it; the **note** button
+  lists them all, with a button to copy them for an agent. Notes follow their passage when the file is
+  updated; if the passage changed they stay in the list as "testo cambiato" ("text changed"). An
+  update that arrives while you are writing waits until you are done.
 - The tab title counts items that arrived while you weren't looking; the **notifiche** button enables
   browser notifications.
 - On a phone, or a tablet held upright, the item takes the whole screen and the list opens from the
@@ -139,7 +155,8 @@ The interface is in Italian.
 
 ## Data
 
-One directory per item in `~/.local/share/viewfinder/<id>/`, holding the file and a `meta.json`.
+One directory per item in `~/.local/share/viewfinder/<id>/`, holding the file, a `meta.json` and,
+if you commented on it, a `.viewfinder-notes.json`. Comments survive updates and go with the item.
 Ids sort by time (`20261215-143205-a3f9`, UTC). `server.json` describes the last server started on
 the directory; `status` uses it when the server is down.
 
@@ -147,7 +164,7 @@ the directory; `status` uses it when the server is down.
 
 - Listens on loopback only; anyone who can reach the page (your tailnet) can view, push and delete.
 - The server serves only files uploaded with `push`, looked up by id: never paths on disk.
-- State-changing requests (push, delete, prune) coming from a browser on another origin are
+- State-changing requests (push, delete, prune, comments) coming from a browser on another origin are
   rejected, so an uploaded HTML page cannot use the API.
 - Raw files are served with `X-Content-Type-Options: nosniff` and (except PDFs)
   `Content-Security-Policy: sandbox`, so an HTML or SVG file opened on its own does not run with
@@ -158,7 +175,7 @@ More in [docs/design.md](docs/design.md); the visual system (colours, type, comp
 ## Development
 
 ```sh
-make test   # go test ./...
+make test   # go test ./... (also runs the tests of anchor.js if node is installed)
 make vet
 make build
 ```

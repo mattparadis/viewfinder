@@ -26,11 +26,13 @@ import (
 // errOffline means nothing is listening at the server URL.
 var errOffline = errors.New("server spento")
 
-// backend is what ls, rm, prune and status work on: the server if it is up, else the data directory.
+// backend is what ls, notes, rm, prune and status work on: the server if it is up, else the data directory.
 type backend interface {
 	List() ([]api.Item, error)
 	Prune(before time.Time, dryRun bool) (api.PruneResult, error)
 	Delete(id string) (api.PruneResult, error)
+	Notes(id string) (api.Notes, error)
+	ResolveNote(id, note string, resolved bool) error
 }
 
 // --- remote ------------------------------------------------------------------
@@ -116,6 +118,17 @@ func (c *remote) Delete(id string) (api.PruneResult, error) {
 	var res api.PruneResult
 	err := c.send(http.MethodDelete, "/api/items/"+url.PathEscape(id), struct{}{}, &res)
 	return res, err
+}
+
+func (c *remote) Notes(id string) (api.Notes, error) {
+	var n api.Notes
+	err := c.get("/api/items/"+url.PathEscape(id)+"/notes", &n)
+	return n, err
+}
+
+func (c *remote) ResolveNote(id, note string, resolved bool) error {
+	path := "/api/items/" + url.PathEscape(id) + "/notes/" + url.PathEscape(note)
+	return c.send(http.MethodPatch, path, store.NoteChange{Resolved: &resolved}, nil)
 }
 
 // pushFields are the metadata sent with a file.
@@ -231,6 +244,19 @@ func (l *local) Delete(id string) (api.PruneResult, error) {
 		err = store.ErrNotFound
 	}
 	return api.NewPruneResult(items), err
+}
+
+func (l *local) Notes(id string) (api.Notes, error) {
+	m, notes, err := l.st.Notes(id)
+	if err != nil {
+		return api.Notes{}, err
+	}
+	return api.NewNotes(m, notes), nil
+}
+
+func (l *local) ResolveNote(id, note string, resolved bool) error {
+	_, _, err := l.st.UpdateNote(id, note, store.NoteChange{Resolved: &resolved})
+	return err
 }
 
 // lastServerInfo reads server.json, written by the last server started on this data directory.

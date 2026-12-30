@@ -11,7 +11,7 @@
 <a class="entry k-{{.Kind}}{{if $sel}} sel{{end}}{{if $unseen}} unseen{{end}}"{{if $sel}} aria-current="page"{{end}}
    href="/i/{{.ID}}" hx-get="/i/{{.ID}}" hx-target="#viewer" hx-push-url="true">
   <span class="t">{{.Title}}</span>
-  <span class="m"><span class="id" title="{{.ID}}">{{slice .ID 16}}</span><span class="kind">{{kindLabel .}}</span>{{with .Project}}<span class="proj">{{.}}</span>{{end}}{{if .Updated}}<span class="ver" title="aggiornato il {{clock .Active}}">v{{.Rev}}</span>{{end}}{{if $unseen}}<span class="flag">nuovo</span>{{end}}<time datetime="{{iso .Active}}" title="{{if .Updated}}aggiornato il {{clock .Active}}, creato il {{clock .CreatedAt}}{{else}}{{clock .CreatedAt}}{{end}}">{{ago .Active}}</time></span>
+  <span class="m"><span class="id" title="{{.ID}}">{{slice .ID 16}}</span><span class="kind">{{kindLabel .}}</span>{{with .Project}}<span class="proj">{{.}}</span>{{end}}{{if .Updated}}<span class="ver" title="aggiornato il {{clock .Active}}">v{{.Rev}}</span>{{end}}{{with .OpenNotes}}<span class="nn" title="{{if eq . 1}}1 nota aperta{{else}}{{.}} note aperte{{end}}">{{.}}</span>{{end}}{{if $unseen}}<span class="flag">nuovo</span>{{end}}<time datetime="{{iso .Active}}" title="{{if .Updated}}aggiornato il {{clock .Active}}, creato il {{clock .CreatedAt}}{{else}}{{clock .CreatedAt}}{{end}}">{{ago .Active}}</time></span>
 </a>
 {{- else}}
 <p class="none">nessun elemento</p>

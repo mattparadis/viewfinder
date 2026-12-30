@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/mattparadis/viewfinder/internal/api"
@@ -49,6 +50,9 @@ type Server struct {
 	tmpl   *template.Template
 	log    *slog.Logger
 	mux    *http.ServeMux
+
+	annotator *annotator
+	notesMu   sync.Mutex // keeps "notes" events in the order of the changes they report
 }
 
 // New builds the server and its routes.
@@ -62,12 +66,16 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 		"iso":       func(t time.Time) string { return t.Format(time.RFC3339) },
 		"kindLabel": kindLabel,
 		"raw":       func(m store.Meta) string { return fmt.Sprintf("/raw/%s?v=%d", m.ID, m.Rev()) },
+		"annotated": func(m store.Meta) string { return fmt.Sprintf("/raw/%s?annotate=1&v=%d", m.ID, m.Rev()) },
 		"fresh":     func(m store.Meta) bool { return m.Updated() && time.Since(*m.UpdatedAt) < 10*time.Second },
 	}).ParseFS(web.FS, "templates/*.html")
 	if err != nil {
 		return nil, err
 	}
 	s.tmpl = tmpl
+	if s.annotator, err = newAnnotator(web.FS); err != nil {
+		return nil, err
+	}
 	static, err := fs.Sub(web.FS, "static")
 	if err != nil {
 		return nil, err
@@ -89,6 +97,10 @@ func New(info api.ServerInfo, st *store.Store, log *slog.Logger) (*Server, error
 	s.mux.HandleFunc("PUT /api/items/{id}", s.handlePush)
 	s.mux.HandleFunc("GET /api/items", s.handleAPIList)
 	s.mux.HandleFunc("DELETE /api/items/{id}", s.handleDelete)
+	s.mux.HandleFunc("GET /api/items/{id}/notes", s.handleNotes)
+	s.mux.HandleFunc("POST /api/items/{id}/notes", s.handleAddNote)
+	s.mux.HandleFunc("PATCH /api/items/{id}/notes/{note}", s.handleUpdateNote)
+	s.mux.HandleFunc("DELETE /api/items/{id}/notes/{note}", s.handleDeleteNote)
 	s.mux.HandleFunc("GET /api/status", s.handleStatus)
 	s.mux.HandleFunc("POST /api/prune", s.handlePrune)
 	return s, nil
@@ -387,6 +399,7 @@ func kindLabel(m store.Meta) string {
 // --- raw files -----------------------------------------------------------------
 
 // handleRaw serves only files pushed to the store, looked up by id: never arbitrary paths.
+// The file is served as it is, except for HTML with ?annotate=1 (see annotate.go).
 func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 	m, err := s.store.Get(r.PathValue("id"))
 	if errors.Is(err, store.ErrNotFound) {
@@ -418,6 +431,12 @@ func (s *Server) handleRaw(w http.ResponseWriter, r *http.Request) {
 		disp = "attachment"
 	}
 	h.Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": m.Filename}))
+	if m.Kind() == media.HTML && r.FormValue("annotate") != "" && r.FormValue("dl") == "" {
+		if err := s.annotator.serve(w, r, m, f); err != nil {
+			s.log.Warn("html annotabile", "id", m.ID, "err", err)
+		}
+		return
+	}
 	http.ServeContent(w, r, m.Filename, m.Active(), f)
 }
 

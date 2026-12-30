@@ -179,6 +179,8 @@ A graphite ramp on near-black, a calibration set of mid-saturation kind hues, an
 - **Line** (#24282d) and **Line 2** (#363b42): structural 1px rules and dividers; button borders, version pill border, tick ruler, scrollbars.
 - **Text** (#e8ebee), **Soft** (#c6cbd0), **Muted** (#959ca4), **Dim** (#7b838c): primary text, note and secondary prose, labels and meta, line numbers. **White** (#ffffff) for unseen titles, markdown headings and links, the focus ring, selection and the reseau brackets (at 85%).
 
+- **Pencil Blue** (#7cc4ea, ink #071722): the human's notes and nothing else. Passages are highlighted at 26% (30% of a deeper blue inside HTML items, whose background is unknown), solid when active; also the pins, the open-note count in the list, the comment's border and the primary button of the note editor.
+
 ### Named Rules
 **The One Signal Rule.** Yellow means new or changed and nothing else. No kind chip, button, link or decoration may be yellow or orange-yellow; if it is not new or updated, it is not yellow.
 
@@ -252,6 +254,9 @@ Ground background with the tick ruler on top and a 1px Line rule beneath. Title 
 
 ### Stage
 Plain Ground holding exactly one file. Transparent images sit on a 16px checkerboard (#1b1e22 and #141619). Iframes get a white background so pushed HTML and PDF render as authored.
+
+### Notes
+A pin (15px high, 5px radius, mono 10.5px, pencil blue) sits on the top right corner of each highlighted passage, in the gap above the line. The comment opens under it in a 350px card (raised fill, 1px pencil border), or docked below the text on phones, where it also carries the arrows. While writing on a phone the bar and head are hidden and the page shrinks to the space above the keyboard, with the passage in view. The "note" button in the head, joined to previous and next arrows, exists only when there are notes and opens the tray: a panel at the bottom of the viewer, at most 36% high, one row per note, resolved ones struck through at the end. With the tray open no card is shown. "testo cambiato" is in signal yellow, because it means changed.
 
 ### Warning Band
 Full-width band under the head for truncated or unrenderable text: 10px 32px padding, signal at 10% fill, 1px signal at 25% bottom border, text #f0d78e at 13.5px, link in Signal Yellow.
